@@ -1,40 +1,40 @@
 # warsaw-coloros-port
 
-Porting ColorOS from OnePlus Ace 6 to Redmi K90 Ultra (codename `warsaw`), tested via DSU so the stock HyperOS install stays untouched.
+把一加 Ace 6 的 ColorOS 移植到红米 K90 Ultra（代号 `warsaw`），通过 DSU 测试，不动原厂 HyperOS 系统。
 
-## Devices
+## 设备对比
 
-| | Target | Donor |
+| | 目标机 | 捐赠机 |
 |---|---|---|
-| Device | Redmi K90 Ultra (`warsaw`, M332BF) | OnePlus Ace 6 (`PLQ110`) |
-| SoC | Snapdragon 8 Elite (SM8750) | Snapdragon 8 Elite (SM8750) |
-| Stock OS | HyperOS 4 / Android 17 (OS4.0.11.0.XHPCNXM) | ColorOS 17.0.1.200 / Android 17 |
-| Display | 6.83" 1280x2772 165Hz | 6.83" 1272x2800 165Hz |
-| Battery | 8550mAh, 100W | 7800mAh, 120W |
+| 设备 | 红米 K90 Ultra（`warsaw`，M332BF） | 一加 Ace 6（`PLQ110`） |
+| 芯片 | 骁龙 8 Elite（SM8750） | 骁龙 8 Elite（SM8750） |
+| 原厂系统 | HyperOS 4 / Android 17（OS4.0.11.0.XHPCNXM） | ColorOS 17.0.1.200 / Android 17 |
+| 屏幕 | 6.83 英寸 1280×2772 165Hz | 6.83 英寸 1272×2800 165Hz |
+| 电池 | 8550mAh，100W 充电 | 7800mAh，120W 充电 |
 
-## Strategy
+## 移植策略
 
-- **Only replace the system layer.** Keep warsaw boot / init_boot / vendor_boot / dtbo / vendor / odm / modem and all firmware partitions. Never flash donor xbl/abl/tz/hyp/modem/dsp etc.
-- **Test with DSU** (Dynamic System Updates): temporary logical partitions + sandbox userdata; reboot returns to HyperOS, stock system and data untouched.
-- Multi-partition DSU: `system` + `system_ext` + `product` as separate DSU partitions (donor system_ext/product kept byte-identical).
-- Donor `my_*` partitions (my_stock, my_product, my_region, ...) have no fstab entries on warsaw, so their contents are embedded into the rebuilt system image.
-- Rescue baseline: flashable modified stock ROM (fastboot package) kept on the PC.
+- **只换系统层。** 保留 warsaw 的 boot / init_boot / vendor_boot / dtbo / vendor / odm / modem 及全部固件分区，绝对不刷捐赠机的 xbl/abl/tz/hyp/modem/dsp 等分区。
+- **用 DSU 测试**（Dynamic System Updates）：临时逻辑分区 + 沙箱 userdata，重启即回 HyperOS，原系统和数据不受影响。
+- 多分区 DSU：`system` + `system_ext` + `product` 分别作为 DSU 分区安装（捐赠机的 system_ext/product 保持原样不修改）。
+- 捐赠机的 `my_*` 分区（my_stock、my_product、my_region 等）在 warsaw 的 fstab 里没有挂载点，所以把它们的内容嵌入重建的 system 镜像。
+- 救砖底线：可线刷的官改包保存在电脑上。
 
-## Known hardware gaps to solve
+## 已知硬件适配难题
 
-- Cooling fan: warsaw fan driver exists in kernel/DT (`/sys/firmware/devicetree/base/soc/xiaomi_fan/`), but HyperOS fan control UI/service will be gone; needs a custom control service.
-- Ultrasonic fingerprint, camera, D2 display chip, Bose tuning, charging protocol / 8550mAh calibration.
-- SELinux contexts for embedded `my_*` paths; missing oplus HAL services.
+- 散热风扇：warsaw 的风扇驱动在内核/设备树里（`/sys/firmware/devicetree/base/soc/xiaomi_fan/`），但 HyperOS 的风扇控制界面和服务在 ColorOS 里不存在，需要自写风扇控制服务。
+- 超声波指纹、相机、D2 独显芯片、Bose 调音、充电协议与 8550mAh 电量校准。
+- 嵌入的 `my_*` 路径的 SELinux 上下文；缺失的欧加 HAL 服务。
 
-## Progress
+## 进度
 
-- [x] Stage 0: device info collected (Android 17, slot _a, DSU prerequisites verified: Treble, dynamic partitions, gsi_tool, ~151GB free on /data)
-- [x] Donor full package downloaded and MD5-verified (`fb2483582de5a67d44598b85adc498b4`)
-- [x] System-layer partitions extracted from payload.bin
-- [ ] DSU image set built (rebuilt system with embedded my_*)
-- [ ] First DSU boot test
-- [ ] Hardware adaptation
+- [x] 阶段 0：设备信息采集（Android 17、槽位 _a、DSU 前置条件确认：Treble、动态分区、gsi_tool、/data 可用约 151GB）
+- [x] 捐赠机全量包下载并校验 MD5（`fb2483582de5a67d44598b85adc498b4`）
+- [x] 从 payload.bin 提取系统层分区
+- [ ] 构建 DSU 镜像组（重建 system 并嵌入 my_*）
+- [ ] 首次 DSU 开机测试
+- [ ] 硬件适配
 
-## Status
+## 状态
 
-Private while work in progress; will open-source when usable.
+开发中，先保持私密；可用后再开源。
