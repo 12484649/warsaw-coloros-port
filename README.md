@@ -38,3 +38,15 @@
 ## 状态
 
 开发中，先保持私密；可用后再开源。
+
+## 上游参考
+
+红米 K90 Ultra（warsaw）设备树三件套（LineageOS 24.0 / Android 17），由 lrqtech 开源：
+
+- 设备树：[android_device_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_device_xiaomi_warsaw_lineage24)
+- Vendor：[android_vendor_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_vendor_xiaomi_warsaw_lineage24)
+- 内核：[android_kernel_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_kernel_xiaomi_warsaw_lineage24)
+
+参考用途：风扇控制实现（其设置中已集成手动风扇控制）、warsaw SELinux 策略与文件上下文、vendor 专有文件清单。
+
+捐赠机固件：OnePlus Ace 6（PLQ110）ColorOS 17.0.1.200 全量 OTA 包。
