@@ -49,4 +49,6 @@
 
 参考用途：风扇控制实现（其设置中已集成手动风扇控制）、warsaw SELinux 策略与文件上下文、vendor 专有文件清单。
 
+官方内核开源：[MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource)，warsaw 分支为 `warsaw-w-oss`。
+
 捐赠机固件：OnePlus Ace 6（PLQ110）ColorOS 17.0.1.200 全量 OTA 包。
