@@ -15,7 +15,7 @@ echo ===========================================================================
 echo.
 echo  [刷前必读]
 echo   1. 请先运行 1-备份原厂关键分区(ADB-Root).bat 备份原厂关键分区，并自行备份重要个人数据。
-echo   2. 本包【不改动】原厂 boot / init_boot / vendor_boot / dtbo / recovery / 基带，仅刷 super 与 vbmeta。
+echo   2. 本包【不改动】原厂 boot / init_boot / vendor_boot / dtbo / recovery / 基带，刷入 super、vbmeta 及纯净原厂 boot 与 init_boot（清除旧 Root 痕迹）。
 echo   3. 请将手机关机后长按 音量- 加 电源键 进入 FASTBOOT 模式，使用原装数据线连接电脑。
 echo   4. 解压 super.img.zst 需当前磁盘预留约 12 GB 可用空间；刷机前请关闭其他手机助手或工具箱。
 echo ========================================================================================
@@ -89,6 +89,20 @@ if errorlevel 1 (
 fastboot flash vbmeta_system_a "%~dp0images\vbmeta_system.img"
 if errorlevel 1 (
     echo [失败] vbmeta_system_a 刷入失败！
+    pause
+    exit /b 1
+)
+echo.
+echo [4.2/5] 正在刷入纯净原厂 boot_a 与 init_boot_a 恢复无 Root 原厂内核...
+fastboot flash boot_a "%~dp0images\boot.img"
+if errorlevel 1 (
+    echo [失败] boot_a 刷入失败！
+    pause
+    exit /b 1
+)
+fastboot flash init_boot_a "%~dp0images\init_boot.img"
+if errorlevel 1 (
+    echo [失败] init_boot_a 刷入失败！
     pause
     exit /b 1
 )

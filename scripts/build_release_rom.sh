@@ -39,8 +39,9 @@ mount -o ro,loop "$V34_IMG" "$MNT"
 
 mkdir -p "$STAGE/system_root" "$STAGE/system_ext_root" "$STAGE/product_root" "$STAGE/mi_ext_empty"
 
-echo "  Copying system_ext..."
+echo "  Copying system_ext (removing crash-looping dpmserviceapp)..."
 cp -a "$MNT/system/system_ext/." "$STAGE/system_ext_root/"
+rm -rf "$STAGE/system_ext_root/priv-app/dpmserviceapp"
 echo "  Copying product..."
 cp -a "$MNT/system/product/." "$STAGE/product_root/"
 echo "  Copying system root (excluding product, system_ext, and /my_stock/del-app bloatware)..."
@@ -96,7 +97,7 @@ done
 
 umount "$MNT"
 
-echo "== [2/6] Remove DSU-only skip_mount.cfg entries for /product and /system_ext =="
+echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model/marketname to Redmi K90 Ultra =="
 for cfg in "$STAGE/system_root/system/etc/init/config/skip_mount.cfg" \
            "$STAGE/system_root/system/etc/init/hw/skip_mount.cfg" \
            "$STAGE/system_root/etc/init/config/skip_mount.cfg"; do
@@ -105,6 +106,37 @@ for cfg in "$STAGE/system_root/system/etc/init/config/skip_mount.cfg" \
         echo "  Cleaned DSU skip_mount entries in $cfg"
     fi
 done
+
+python3 - "$STAGE/system_root" "$STAGE/system_ext_root" "$STAGE/product_root" <<'PY'
+import sys, re
+from pathlib import Path
+
+roots = [Path(p) for p in sys.argv[1:]]
+prop_files = [
+    roots[0] / "my_manifest/build.prop",
+    roots[0] / "my_product/build.prop",
+    roots[0] / "system/build.prop",
+    roots[1] / "etc/build.prop",
+    roots[2] / "etc/build.prop",
+]
+pat = re.compile(
+    r'^(ro\.product(?:\.[a-z_]+)?\.model|ro\.vendor\.oplus\.market\.name|ro\.oplus\.market\.name|ro\.vendor\.oplus\.market\.enname)=.*$',
+    re.M,
+)
+for pf in prop_files:
+    if not pf.is_file():
+        continue
+    txt = pf.read_text(encoding="utf-8", errors="ignore")
+    new_txt, n = pat.subn(r'\1=Redmi K90 Ultra', txt)
+    if pf == roots[0] / "my_manifest/build.prop":
+        for k in ("ro.product.model", "ro.vendor.oplus.market.name", "ro.oplus.market.name"):
+            if not re.search(rf'^{re.escape(k)}=', new_txt, re.M):
+                new_txt += f"\n{k}=Redmi K90 Ultra\n"
+                n += 1
+    if n > 0:
+        pf.write_text(new_txt, encoding="utf-8", newline="\n")
+        print(f"  Updated {n} model/marketname props in {pf.name}")
+PY
 
 echo "== [3/6] Pack EROFS images (lz4hc,9, preserving all UID/GID/mode/security.selinux xattrs) =="
 mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/ "$OUT_PARTS/system_a.img" "$STAGE/system_root"
@@ -186,6 +218,8 @@ rm -f "$ZST_WSL"
 
 cp -a "$STOCK_ROM/images/vbmeta.img" "$RELEASE_DIR/images/vbmeta.img"
 cp -a "$STOCK_ROM/images/vbmeta_system.img" "$RELEASE_DIR/images/vbmeta_system.img"
+cp -a "$STOCK_ROM/images/boot.img" "$RELEASE_DIR/images/boot.img"
+cp -a "$STOCK_ROM/images/init_boot.img" "$RELEASE_DIR/images/init_boot.img"
 if [ ! -f "$RELEASE_DIR/bin/windows/fastboot.exe" ]; then
     cp -a "$STOCK_ROM/bin/." "$RELEASE_DIR/bin/"
 fi
