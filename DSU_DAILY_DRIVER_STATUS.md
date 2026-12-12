@@ -1,10 +1,10 @@
 # Redmi K90 Ultra (`warsaw`) 移植 ColorOS 17 — DSU 日用进度与差距清单
 
 - **更新日期**：2026-12-12
-- **当前最新版本**：`v34` 已实机验证通过（MD5 `83d39fe039f2ea787d63024c2c3f48f8`，手机当前运行 `v34`）
+- **当前最新版本**：**正式线刷包 V1 已实机刷入并成功开机**（`E:\museeee\Warsaw_ColorOS17_V1_Flash\images\super.img.zst`，8.37 GiB，基于实机验通的 `v34`）
 - **移植底包**：OnePlus Ace 6 (`PLQ110`, ColorOS `17.0.1.200`, Android 17 `CP2A.260605.016`)
-- **宿主机环境**：Redmi K90 Ultra (`warsaw`, SM8750)，原厂 HyperOS 4 (`OS4.0.11.0.XHPCNXM`) 的 `boot`/`vbmeta`/`vendor`/`odm`/`super` **全部原封未动**，仅通过 DSU 单分区安全测试。
-- **距离 DSU 日用整体进度**：约 **98%**（全部核心日用模块 + 100W 小米快充识别均已实机验通，进入正式线刷包打包阶段）
+- **宿主机环境**：Redmi K90 Ultra (`warsaw`, SM8750)，原厂 HyperOS 4 (`OS4.0.11.0.XHPCNXM`) 的 `boot`/`init_boot`/`vendor_boot`/`dtbo`/`recovery`/`vendor`/`odm`/基带 **全部原封保留**，仅刷 `super` + `vbmeta_a`/`vbmeta_system_a`。
+- **整体进度**：**正式线刷包已成功点亮开机**（支持 `Windows-Flash.bat` 选 `N` 本地无损保留数据升级，附 14 分区原厂备份与一键回滚脚本）
 
 ---
 
