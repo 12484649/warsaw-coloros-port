@@ -1,0 +1,63 @@
+# Redmi K90 Ultra (`warsaw`) 移植 ColorOS 17 — 阶段性成果与修复报告
+
+- **目标机型**：Redmi K90 Ultra（代号 `warsaw`，骁龙 8 Elite / SM8750）
+- **移植底包**：OnePlus Ace 6（`PLQ110`，ColorOS `17.0.1.200`，Android 17 `CP2A.260605.016`）
+- **参考与组件来源**：小米 15 (`dada`) ColorOS 17 移植方案、一加 Ace 7 Pro (`PMS110`, ColorOS `17.0.2.301`) 原生风扇设置组件
+- **当前运行形态**：DSU 单分区镜像（`v33`），**原厂 HyperOS 4 的 `boot`/`vbmeta`/`vendor`/`odm`/`super` 全程零改动**，`SELinux = Enforcing`，整体日用完成度约 **96%**。
+
+---
+
+## 一、从「卡 Fastboot」到「稳定进桌面」（基础启动与系统框架）
+
+1. **解决早期启动崩溃与 SELinux 冲突（`v7`–`v14`）**
+   - 清理不兼容的设备 VINTF manifest 片段，去重 `property_contexts` / `service_contexts` 与小米原厂 `vendor`/`odm` 的重复定义。
+   - 按镜像内 `file_contexts` 完整重标 `system_ext`/`product` SELinux 上下文，保持 **SELinux Enforcing** 正常开机进桌面。
+2. **消除电源键 5 秒亮/息屏延迟（`v15`–`v22`）**
+   - 补齐 `IDisplayPanelFeature`（`dsu_disppanel`）与 `IOplusProject`（`dsu_project`）系统桥接服务，解决开屏与锁屏卡顿 5 秒的问题，实现电源键瞬时响应。
+3. **锁屏密码与系统安全（`v15`–`v28`）**
+   - 移植并适配 `dsu_cryptoeng` 服务及持久化目录权限，修复锁屏 PIN/密码无法设置与解锁的问题。
+
+---
+
+## 二、核心硬件与交互适配（实机验证通过 ✅）
+
+### 1. 屏幕显示与高刷
+- 适配 `oplus-color-mode-sync` 与 `displaycolorfeature`，**165Hz 高刷新率**与色彩模式均正常工作。
+
+### 2. 音频、音量曲线与视频播放
+- **修复媒体音画卡顿与爆音**：关闭异常的 Spatializer 与死通道 `AudioOut_15`，修复 `dsu_perf` 导致的 5 秒阻塞，快手等长视频播放流畅有声、无爆音。
+- **修复音量调节失效与低档偏大**：补丁 `libaudiopolicyenginedefault.so` 并绑定挂载定制 `dsu_audio_policy_engine_stream_volumes.xml`，将外放起步曲线从 `-48 dB` 调回贴近原厂 K90U 的 `-68 dB`（满格仍保持 `0 dB`），铃声/媒体/闹钟/通话声音全部正常。
+
+### 3. 超声波屏下指纹（完整录入 + 锁屏解锁）
+- **恢复硬件驱动**：拉起小米 `mfp-daemon` 全部 14 个工作线程，正确识别汇顶超声波模组 `goodix_us2`（`guw5228f`）。
+- **修正指纹图标位置**：将 `persist.vendor.fingerprint.optical.iconlocation` 从 `600` 调整为 `690`，使屏下图标中心与物理传感器（`y=2082`）精确对齐。
+- **双补丁打通 ColorOS 录入动画与开关状态（`v28`–`v29`）**：
+  - 补丁 `services.jar` 中 `EnrollClient.onEnrollResult`，将小米超声波单阶段回调适配为 ColorOS 期望的内/外圈双阶段进度序列（`19..11 → 10 → 5 → 0`）。
+  - 补丁 `oplus-services.jar` 中 `FingerprintServiceProviderExtImpl.getEnrollmentTotalTimes`，绕过不兼容的 OPLUS Binder 事务 `1019`（此前返回 `total=0` 拦截了所有进度回调），直接返回 `20`。
+  - 结果：**无需改动平台签名的 `Settings.apk`**，完整走通录入「完成」页、自动开启指纹解锁开关，锁屏指纹解锁正常。
+
+### 4. 小米原厂相机移植（`MiuiCamera`）
+- 移除无法工作的 ColorOS 相机，完整移植红米 K90U 原厂签名的 `MiuiCamera.apk`。
+- 对齐 `ro.product.device=warsaw` / `ro.product.mod_device=warsaw` 与 `persist.vendor.cameraid.totalnum=7`，激活 `com.mi.device.Warsaw` 与 `Camera2CompatAdapterRole` 镜头映射。
+- 内置轻量 `CameraCtaStub.apk` 解决 CTA 弹窗阻塞配流导致的黑屏与控件失灵；移除不匹配的 `cameraopt` JNI 避免闪退，保留安全的 `libmicampostproc_client.so` 等后处理库，拍照与预览正常。
+
+### 5. 电池容量与充电状态
+- 修正 `/my_product/etc/power_profile/power_profile.xml` 电池容量为 K90U 典型值 **`8550 mAh`**（原底包为 7800 mAh），设置页准确识别。
+- 接入 `xmchgshim` + `vendor.oplus.hardware.charger-V6-service`，右上角充电闪电图标与 OPPO 流体云正常显示。
+
+### 6. Redmi K90 Ultra 内置主动散热风扇
+- 解析原厂 `dtbo.img` 确认 `/sys/devices/platform/soc/soc:xiaomi_fan/target_level` 的 0–4 档位（停转 / 12000 / 14000 / 16000 / 19800 RPM）。
+- 编写静态 ARM64 守护进程 `dsu_fand`（`system` 身份 0 SELinux 拒绝，支持自动温控滞回曲线 + ≥54°C 应急满速保护 + Unix Socket 即时控制）。
+- 自研内置极简控制应用 `DsuFanControl`（桌面 App + 下拉控制中心 QS 磁贴），已实机验证支持 **自动 / 关闭 / 1–4 档手动调速** 与实时转速/温度显示（同时预留了一加 Ace 7 Pro 原生设置组件供后续深度联动）。
+
+### 7. 基础通信
+- **5G 移动网络、Wi-Fi、蓝牙** 均已实机验证正常。
+
+---
+
+## 三、当前已知限制与后续计划
+
+1. **小米 100W 快充协议/瓦数图标显示**：当前充电功能正常，仅 ColorOS UI 未显示快充标识与瓦数；已探明 K90U 的 `/sys/class/xm_power/charger/charger_common/{quick_charge_type,power_max}` 节点，后续通过更新 `xmchgshim` 即可补齐。
+2. **2D 人脸识别**：小米 `mifaced` 依赖高通安全相机与 Trusted VM（`tvmmink:5008`），DSU 单分区暂不支持，已有超声波指纹替代；正式刷机包可通过修改 `/vendor` 原生修复。
+3. **触感反馈强度细调**：基础震动正常，强度档位范围暂缓优化。
+4. **正式卡刷/线刷包**：当前为 DSU 测试形态（`userdata` 8 GB，重启默认回 HyperOS）；待 `v33` 验收及收尾完成后，再制作带原厂备份与回滚方案的正式刷机包。
