@@ -1,10 +1,10 @@
 # Redmi K90 Ultra (`warsaw`) 移植 ColorOS 17 — DSU 日用进度与差距清单
 
 - **更新日期**：2026-12-12
-- **当前最新版本**：`v33` 已实机验证通过（MD5 `70d0bb58b50a5cc2d7873004f354cee4`，手机当前运行 `v33`）
+- **当前最新版本**：`v34` 已实机验证通过（MD5 `83d39fe039f2ea787d63024c2c3f48f8`，手机当前运行 `v34`）
 - **移植底包**：OnePlus Ace 6 (`PLQ110`, ColorOS `17.0.1.200`, Android 17 `CP2A.260605.016`)
 - **宿主机环境**：Redmi K90 Ultra (`warsaw`, SM8750)，原厂 HyperOS 4 (`OS4.0.11.0.XHPCNXM`) 的 `boot`/`vbmeta`/`vendor`/`odm`/`super` **全部原封未动**，仅通过 DSU 单分区安全测试。
-- **距离 DSU 日用整体进度**：约 **96%**（核心日用模块全通，主动散热风扇与 8550 mAh 电池容量已实机验通）
+- **距离 DSU 日用整体进度**：约 **98%**（全部核心日用模块 + 100W 小米快充识别均已实机验通，进入正式线刷包打包阶段）
 
 ---
 
@@ -16,7 +16,7 @@
 | 屏幕显示与刷新率 | ✅ 正常 | 165Hz 刷新率、色彩模式、`oplus-color-mode-sync` + `displaycolorfeature` 正常 |
 | 电源键亮屏 / 息屏 | ✅ 正常 | 补齐 `IDisplayPanelFeature` 与 `IOplusProject` 服务，已彻底消除 5 秒卡顿，瞬时响应 |
 | 锁屏密码 / PIN | ✅ 正常 | `dsu_cryptoeng` 正常工作（`v27` 补齐 `findphone.tmp` `setattr` 0 拒绝） |
-| 充电状态与电池容量 | ✅ 实机通过 | `xmchgshim` + `dsu_charger` 正常显示闪电图标与 OPPO 流体云；`v30` 将 `power_profile.xml` 修正为 K90U 典型值 **8550 mAh**，实机显示正常 |
+| 充电状态、电池容量与 100W 快充 | ✅ 实机通过 | `v30` 修正电池容量为 **8550 mAh**；`v34` 重写原生 bionic `xmchgshim.c`（拦截 `TX 24` 与 `TX 128 (0/1,"",1)` 读取 `xm_power` `quick_charge_type`/`power_max`），实机已识别 **100W 超级快充**（握手 1 秒后从 18W 升至 100W 属正常 PD/PPS 协议握手） |
 | 通信（5G / Wi-Fi / 蓝牙） | ✅ 实机通过 | 5G 移动网络、Wi-Fi、蓝牙均已实机验证正常 |
 | **K90U 主动散热风扇** | ✅ 实机可用 | `dsu_fand`（`system` 身份，0 AVC 拒绝）支持自动温控滞回 + ≥54°C 满速保护；内置 `DsuFanControl.apk`（桌面 App + 控制中心 QS 磁贴）实机支持自动/关/1–4 档手动调速 |
 | 音频、通话声音与音量 | ✅ 正常 | 声音已确认全部正常；`v27` 将外放最低档音量从 `-48 dB` 压回接近原厂 K90U 的 `-68 dB` 起步，解决初始音量偏大问题，满格仍保持 `0 dB` |
@@ -32,8 +32,7 @@
 
 | 模块 | 当前状态 | 说明与计划 |
 | :--- | :---: | :--- |
-| **小米快充协议/瓦数显示** | ⚠️ 待完善 | 充电正常，仅 ColorOS UI 未显示快充图标/瓦数（已探明 `/sys/class/xm_power/charger/charger_common/{quick_charge_type,power_max}`，后续改 `xmchgshim` 补齐） |
-| **Ace 7 Pro 原生设置页风扇联动** | 📋 后续优化 | 已植入 `DeviceSettings.apk` 界面，当前以 `DsuFanControl` App/磁贴稳定控制，原生设置控件联动留待后续完善 |
+| **Ace 7 Pro 原生设置页风扇联动** | 📋 后续优化 | 已植入 `DeviceSettings.apk` 界面，当前以 `DsuFanControl` App/磁贴稳定控制，原生设置控件联动留待后续优化 |
 
 ### ⚪ P2 — 暂缓或日用稳定后再做的项
 
