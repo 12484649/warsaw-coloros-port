@@ -70,7 +70,7 @@ MDEOF
 - **P1 5G Wi-Fi 稳态 & 3s 刷屏清零**：清理 `oplus.features.connectivity.xml` 与 `com.oplus.product.connectivity.common.features.xml` 中 Ace 6 专属 HAL/SLA/SmartAssistant 特性并关闭 `SMART_ASSISTANT_FEATURE`；交叉编译 5 KB 零依赖 ARM64 空实现桩 `native/oplus_netd_stub.c` -> `/system_ext/lib64/oplusex/com.oplus.NetworkAssistSys/liboplusNetd.so`，`OplusNetd` / `OplusWifiHalService` / `OplusWifiSmart` / `OplusSla` 刷屏归零。
 - **P2 100W 超级闪充无 Root 原生状态跃迁修复**：在 `native/xmchgshim.c` 新增独立 bionic `pthread` 后台监听线程，检测到小米 `xm_power` 从 `PD (18W)` 握手升级到 `PD_PPS (100W)` 时写 `change\n` 到 `/sys/class/power_supply/battery/uevent` 立即触发 `OplusBatteryService` 重查；配套 `/system_ext/etc/init/muneot_fastchg_uevent.rc` 与 10 条 `dsu_charger`/`init`/`horae`/`midasd` SELinux CIL 规则；无 Root `Y` 刷实测秒切 100W 超级闪充。
 - **构建产物**：`D:\MuneotOS_V1.6.3_Warsaw_ColorOS17.zip`（线卡一体包，8.61 GiB，68 项，EROFS xattr + lpunpack + 7z 校验全通过）。
-## Round 16 ? MuneotOS V1.6.4 (2026-12-15, Rootless N-Flash Verified)
+## Round 16 ? MuneotOS V2.0.0 (2026-12-15, Rootless N-Flash Verified)
 - **? Root ?? Soter ??????**?
   - ? K90 Ultra ?? `product_a.img` ????????? `SoterService.apk`?45,582 B?SHA-256 `19caa401...`?MIUI v3 ?? `C9009D01...2149025`??? `scripts/build_release_rom.sh` ????? `/system_ext/app/SoterService/SoterService.apk` ??????? `oat/`?
   - ?? `tools/WeChat_Fingerprint_DevKit_Sanitized/scripts/patch_wechat_identity_smali.py` ? `oplus-framework.jar`?`android.app.OplusActivityThreadExtImpl.hookBindApplication`??????? `com.tencent.mm` ? 5 ??? `Build` ???`Xiaomi` / `M332BF` / `17` / `OS4.0.11.0.XHPCNXM` / `CP2A.260605.016`?????? OnePlus Ace 6 ??????? `verify_patched_smali.py` ? 4 ????? DEX ?????

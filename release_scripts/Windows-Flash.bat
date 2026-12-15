@@ -1,14 +1,14 @@
 @echo off
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
-title MuneotOS V1.6.4 - Redmi K90 Ultra (warsaw) ��ʽ��ˢ����
+title MuneotOS V2.0.0 - Redmi K90 Ultra (warsaw) ��ʽ��ˢ����
 
 set "FB=%~dp0bin\windows\fastboot.exe"
 set "ZSTD=%~dp0bin\windows\zstd.exe"
 set "IMG=%~dp0images"
 
 echo ====================================================================
-echo   MuneotOS V1.6.4  ^|  Redmi K90 Ultra (warsaw) ��ʽ��ˢ��
+echo   MuneotOS V2.0.0  ^|  Redmi K90 Ultra (warsaw) ��ʽ��ˢ��
 echo ====================================================================
 echo.
 echo   [��ȫ˵��]
@@ -122,7 +122,7 @@ echo   [�״�ͨˢģʽ] ����ͨˢ���ٷ� OS4.0.8.0 �����
 
 :FLASH_SUPER
 echo.
-echo [4/6] ����ˢ�� MuneotOS V1.6.4 ϵͳ���� super ���� [��ʱԼ 1-2 ����]...
+echo [4/6] ����ˢ�� MuneotOS V2.0.0 ϵͳ���� super ���� [��ʱԼ 1-2 ����]...
 "%FB%" flash super "%IMG%\super.img" || goto :FAIL
 
 echo.
@@ -135,7 +135,7 @@ if /i "%WIPE_DATA%"=="Y" (
 )
 
 echo.
-echo [6/6] ˢ��ȫ����ɣ������������ MuneotOS V1.6.4 ...
+echo [6/6] ˢ��ȫ����ɣ������������ MuneotOS V2.0.0 ...
 "%FB%" set_active a
 "%FB%" reboot
 echo.

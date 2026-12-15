@@ -101,7 +101,7 @@ done
 
 umount "$MNT"
 
-echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model=PLQ110 / market=OnePlus Ace 6 / V1.6.4 =="
+echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model=PLQ110 / market=OnePlus Ace 6 / V2.0.0 =="
 for cfg in "$STAGE/system_root/system/etc/init/config/skip_mount.cfg" \
            "$STAGE/system_root/system/etc/init/hw/skip_mount.cfg" \
            "$STAGE/system_root/etc/init/config/skip_mount.cfg"; do
@@ -140,7 +140,7 @@ for pf in prop_files:
     new_txt, n1 = pat_model.subn(r'\1=PLQ110', txt)
     new_txt, n4 = pat_mkt_cn.subn(r'\1=?? Ace 6', new_txt)
     new_txt, n4e = pat_mkt_en.subn(r'\1=OnePlus Ace 6', new_txt)
-    new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V1.6.4', new_txt)
+    new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V2.0.0', new_txt)
     n = n1 + n4 + n4e + n5
     if pf == roots[0] / "my_manifest/build.prop":
         ensure = [
@@ -148,8 +148,8 @@ for pf in prop_files:
             ("ro.vendor.oplus.market.name", "?? Ace 6"),
             ("ro.oplus.market.name", "?? Ace 6"),
             ("ro.vendor.oplus.market.enname", "OnePlus Ace 6"),
-            ("ro.build.display.id.show", "MuneotOS V1.6.4"),
-            ("ro.build.display.id", "MuneotOS V1.6.4"),
+            ("ro.build.display.id.show", "MuneotOS V2.0.0"),
+            ("ro.build.display.id", "MuneotOS V2.0.0"),
         ]
         for k, v in ensure:
             if not re.search(rf'^{re.escape(k)}=', new_txt, re.M):
