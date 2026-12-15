@@ -39,9 +39,12 @@ mount -o ro,loop "$V34_IMG" "$MNT"
 
 mkdir -p "$STAGE/system_root" "$STAGE/system_ext_root" "$STAGE/product_root" "$STAGE/mi_ext_empty"
 
-echo "  Copying system_ext (removing crash-looping dpmserviceapp)..."
+echo "  Copying system_ext (removing crash-looping dpmserviceapp & legacy DsuFanControl/dsu_fand)..."
 cp -a "$MNT/system/system_ext/." "$STAGE/system_ext_root/"
-rm -rf "$STAGE/system_ext_root/priv-app/dpmserviceapp"
+rm -rf "$STAGE/system_ext_root/priv-app/dpmserviceapp" \
+       "$STAGE/system_ext_root/app/DsuFanControl" \
+       "$STAGE/system_ext_root/bin/dsu_fand" \
+       "$STAGE/system_ext_root/etc/init/dsu_fand.rc"
 echo "  Copying product..."
 cp -a "$MNT/system/product/." "$STAGE/product_root/"
 echo "  Copying system root (excluding product, system_ext, and /my_stock/del-app bloatware)..."
@@ -58,6 +61,7 @@ for item in "$MNT"/*; do
             if [ "$sbase" = "system_ext" ] || [ "$sbase" = "product" ]; then
                 # Standard AOSP dynamic-partition layout: /system/product -> /product, /system/system_ext -> /system_ext
                 ln -s "/$sbase" "$STAGE/system_root/system/$sbase"
+                setfattr -h -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/$sbase"
             else
                 cp -a "$sub" "$STAGE/system_root/system/"
             fi
@@ -97,7 +101,7 @@ done
 
 umount "$MNT"
 
-echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model/marketname to Redmi K90 Ultra =="
+echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model=PLQ110 / market=OnePlus Ace 6 / V1.6.3 =="
 for cfg in "$STAGE/system_root/system/etc/init/config/skip_mount.cfg" \
            "$STAGE/system_root/system/etc/init/hw/skip_mount.cfg" \
            "$STAGE/system_root/etc/init/config/skip_mount.cfg"; do
@@ -119,30 +123,598 @@ prop_files = [
     roots[1] / "etc/build.prop",
     roots[2] / "etc/build.prop",
 ]
-pat = re.compile(
-    r'^(ro\.product(?:\.[a-z_]+)?\.model|ro\.vendor\.oplus\.market\.name|ro\.oplus\.market\.name|ro\.vendor\.oplus\.market\.enname)=.*$',
+pat_model = re.compile(r'^(ro\.product(?:\.[a-z_]+)?\.model)=.*$', re.M)
+pat_mkt_cn = re.compile(
+    r'^(ro\.vendor\.oplus\.market\.name|ro\.oplus\.market\.name|ro\.product(?:\.[a-z_]+)?\.marketname)=.*$',
+    re.M,
+)
+pat_mkt_en = re.compile(r'^(ro\.vendor\.oplus\.market\.enname)=.*$', re.M)
+pat_disp = re.compile(
+    r'^(ro\.build\.display\.id\.show|ro\.build\.display\.id)=.*$',
     re.M,
 )
 for pf in prop_files:
     if not pf.is_file():
         continue
     txt = pf.read_text(encoding="utf-8", errors="ignore")
-    new_txt, n = pat.subn(r'\1=Redmi K90 Ultra', txt)
+    new_txt, n1 = pat_model.subn(r'\1=PLQ110', txt)
+    new_txt, n4 = pat_mkt_cn.subn(r'\1=?? Ace 6', new_txt)
+    new_txt, n4e = pat_mkt_en.subn(r'\1=OnePlus Ace 6', new_txt)
+    new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V1.6.3', new_txt)
+    n = n1 + n4 + n4e + n5
     if pf == roots[0] / "my_manifest/build.prop":
-        for k in ("ro.product.model", "ro.vendor.oplus.market.name", "ro.oplus.market.name"):
+        ensure = [
+            ("ro.product.model", "PLQ110"),
+            ("ro.vendor.oplus.market.name", "?? Ace 6"),
+            ("ro.oplus.market.name", "?? Ace 6"),
+            ("ro.vendor.oplus.market.enname", "OnePlus Ace 6"),
+            ("ro.build.display.id.show", "MuneotOS V1.6.3"),
+            ("ro.build.display.id", "MuneotOS V1.6.3"),
+        ]
+        for k, v in ensure:
             if not re.search(rf'^{re.escape(k)}=', new_txt, re.M):
-                new_txt += f"\n{k}=Redmi K90 Ultra\n"
+                new_txt += f"\n{k}={v}\n"
                 n += 1
+    if pf == roots[0] / "system/build.prop":
+        if re.search(r'^ro\.oplus\.display\.aod\.brightness=', new_txt, re.M):
+            new_txt = re.sub(r'^ro\.oplus\.display\.aod\.brightness=.*$', 'ro.oplus.display.aod.brightness=1600', new_txt, flags=re.M)
+        else:
+            new_txt += "\nro.oplus.display.aod.brightness=1600\n"
+        n += 1
+    if pf == roots[0] / "my_product/build.prop":
+        bt_props = [
+            ("persist.bluetooth.a2dp_aac_abr.enable", "true"),
+            ("persist.vendor.bluetooth.3rd.lhdcv5.support", "true"),
+            ("persist.oplus.a2dp_small_volume", "true"),
+            ("ro.oplus.audio.support.a2dp_lea_delay_optimize", "true"),
+            ("ro.bluetooth.a2dp_offload.supported", "true"),
+            ("persist.bluetooth.a2dp_offload.disabled", "false"),
+            ("persist.bluetooth.a2dp_offload.cap", "sbc-aac-aptx-aptxhd-ldac"),
+            ("ro.oplus.audio.support.low_latency_game_effect", "false"),
+            ("ro.oplus.audio.support.low_latency_game_effect.show_ui", "false"),
+            ("ro.oplus.audio.game_low_latency", "false"),
+            ("ro.oplus.audio.support.low_latency_game", "false"),
+            ("ro.oplus.audio.effect.type", "none"),
+            ("persist.dbg.ims_volte_enable", "1"),
+            ("persist.dbg.volte_avail_ovr", "1"),
+            ("persist.dbg.vt_avail_ovr", "1"),
+            ("persist.dbg.wfc_avail_ovr", "1"),
+            ("persist.dbg.allow_ims_off", "0"),
+            ("persist.radio.volte.dan_support", "true"),
+            ("ro.telephony.default_network", "26,26"),
+            ("ro.oplus.radio.auto_nr_mode", "3"),
+            ("ro.oplus.radio.auto_nr_mode_sub", "3"),
+            ("persist.sys.oplus.radio.default_sa", "true"),
+        ]
+        for k, v in bt_props:
+            if re.search(rf'^{re.escape(k)}=', new_txt, re.M):
+                new_txt = re.sub(rf'^{re.escape(k)}=.*$', f'{k}={v}', new_txt, flags=re.M)
+            else:
+                new_txt += f"\n{k}={v}\n"
+            n += 1
+    if pf == roots[1] / "etc/build.prop":
+        se_bt_props = [
+            ("bluetooth.profile.a2dp.source.enabled", "true"),
+            ("persist.bluetooth.a2dp.lhdc", "true"),
+        ]
+        for k, v in se_bt_props:
+            if re.search(rf'^{re.escape(k)}=', new_txt, re.M):
+                new_txt = re.sub(rf'^{re.escape(k)}=.*$', f'{k}={v}', new_txt, flags=re.M)
+            else:
+                new_txt += f"\n{k}={v}\n"
+            n += 1
     if n > 0:
         pf.write_text(new_txt, encoding="utf-8", newline="\n")
-        print(f"  Updated {n} model/marketname props in {pf.name}")
+        print(f"  Updated {n} model/display props in {pf.name}")
 PY
+
+OVL_APK="$REPO/app/MuneotOSAboutOverlay/MuneotOSAboutOverlay.apk"
+AOD_OVL_APK="$REPO/app/MuneotOSAodOverlay/MuneotOSAodOverlay.apk"
+mkdir -p "$STAGE/product_root/overlay/config"
+{
+    echo "<config>"
+    if [ -f "$OVL_APK" ]; then
+        cp -f "$OVL_APK" "$STAGE/product_root/overlay/MuneotOSAboutOverlay.apk"
+        chmod 0644 "$STAGE/product_root/overlay/MuneotOSAboutOverlay.apk"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/product_root/overlay/MuneotOSAboutOverlay.apk"
+        echo '    <overlay package="com.muneotos.about.overlay" mutable="false" enabled="true" />'
+    fi
+    if [ -f "$AOD_OVL_APK" ]; then
+        cp -f "$AOD_OVL_APK" "$STAGE/product_root/overlay/MuneotOSAodOverlay.apk"
+        chmod 0644 "$STAGE/product_root/overlay/MuneotOSAodOverlay.apk"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/product_root/overlay/MuneotOSAodOverlay.apk"
+        echo '    <overlay package="com.muneotos.aod.overlay" mutable="false" enabled="true" />'
+    fi
+    echo "</config>"
+} > "$STAGE/product_root/overlay/config/config.xml"
+chmod 0755 "$STAGE/product_root/overlay/config"
+chmod 0644 "$STAGE/product_root/overlay/config/config.xml"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/product_root/overlay/config"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/product_root/overlay/config/config.xml"
+echo "  Installed static overlays + overlay/config/config.xml into /product/overlay/"
+
+# Fix normal & auto brightness curve in system_ext/etc/display_brightness_config_default.xml:
+# 1) min: 222 -> 2
+# 2) Recalibrate levels 1..8191 nits curve to K90 Ultra linear/mild-gamma HWC response (gamma 1.15)
+#    so 148 lux (~91 nits) maps to ~1860/8191 (22.7%) instead of OnePlus's blinding 3864/8191 (47.2%).
+DISP_BRT_XML="$STAGE/system_ext_root/etc/display_brightness_config_default.xml"
+if [ -f "$DISP_BRT_XML" ]; then
+    python3 - "$DISP_BRT_XML" <<'PY'
+import sys, re
+from pathlib import Path
+
+p = Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+txt = txt.replace('<brightness_table max="8191" min="222">', '<brightness_table max="8191" min="2">', 1)
+
+def recal_table(m):
+    header, body = m.group(1), m.group(2)
+    out = []
+    for line in body.splitlines():
+        lm = re.match(r'^(\s*<level>\s*)(\d+)(\s*,\s*)(\d+)(\s*,\s*)([0-9.]+)(\s*,\s*[0-9.]+\s*</level>\s*)$', line)
+        if lm:
+            lvl = int(lm.group(2))
+            if 1 <= lvl <= 8191:
+                nits = 2.0 + 484.183 * (((lvl - 1) / 8190.0) ** 1.15)
+                line = f"{lm.group(1)}{lvl}{lm.group(3)}{lm.group(4)}{lm.group(5)}{nits:.5f}{lm.group(7)}"
+        out.append(line)
+    return f"{header}\n" + "\n".join(out) + "\n    </brightness_table>"
+
+new_txt, cnt = re.subn(
+    r'(<brightness_table max="8191" min="2">)(.*?)</brightness_table>',
+    recal_table,
+    txt,
+    count=1,
+    flags=re.S,
+)
+assert cnt == 1, "Failed to match brightness_table in display_brightness_config_default.xml"
+p.write_text(new_txt, encoding="utf-8", newline="\n")
+print("  Recalibrated display_brightness_config_default.xml (min=2, K90U gamma=1.15 nits table)")
+PY
+fi
+
+PANEL_BRIDGE_BIN="$REPO/configs/panel/vendor.oplus.hardware.displaypanelfeature-service"
+if [ -f "$PANEL_BRIDGE_BIN" ]; then
+    cp -f "$PANEL_BRIDGE_BIN" "$STAGE/system_ext_root/bin/vendor.oplus.hardware.displaypanelfeature-service"
+    chown 0:2000 "$STAGE/system_ext_root/bin/vendor.oplus.hardware.displaypanelfeature-service"
+    chmod 0755 "$STAGE/system_ext_root/bin/vendor.oplus.hardware.displaypanelfeature-service"
+    setfattr -n security.selinux -v "u:object_r:dsu_disppanel_exec:s0" "$STAGE/system_ext_root/bin/vendor.oplus.hardware.displaypanelfeature-service"
+    echo "  Installed patched OplusPanelBridge (feature 217 -> 0x0E) into /system_ext/bin/"
+fi
+
+# P0 Screen Recorder internal-audio soft reboot fix: Android 17 V6 libaudiopolicy.so (64-bit & 32-bit)
+AUDIO_FIX_DIR="$REPO/configs/coolapk_fixes/audio"
+if [ -f "$AUDIO_FIX_DIR/lib64/libaudiopolicy.so" ] && [ -f "$AUDIO_FIX_DIR/lib/libaudiopolicy.so" ]; then
+    cp -f "$AUDIO_FIX_DIR/lib64/libaudiopolicy.so" "$STAGE/system_root/system/lib64/libaudiopolicy.so"
+    cp -f "$AUDIO_FIX_DIR/lib/libaudiopolicy.so" "$STAGE/system_root/system/lib/libaudiopolicy.so"
+    chown 0:0 "$STAGE/system_root/system/lib64/libaudiopolicy.so" "$STAGE/system_root/system/lib/libaudiopolicy.so"
+    chmod 0644 "$STAGE/system_root/system/lib64/libaudiopolicy.so" "$STAGE/system_root/system/lib/libaudiopolicy.so"
+    setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$STAGE/system_root/system/lib64/libaudiopolicy.so"
+    setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$STAGE/system_root/system/lib/libaudiopolicy.so"
+    echo "  Installed Android 17 V6 libaudiopolicy.so (64-bit + 32-bit) for screen recorder internal audio"
+fi
+
+# ColorOS Native Fan AIDL bridge (k90_oplus_misc_fan -> IOplusMisc/default) + feature XMLs + config
+FAN_FIX_DIR="$REPO/configs/coolapk_fixes/fan"
+if [ -f "$FAN_FIX_DIR/k90_oplus_misc_fan" ]; then
+    cp -f "$FAN_FIX_DIR/k90_oplus_misc_fan" "$STAGE/system_ext_root/bin/warsaw_fan_misc_bridge"
+    chown 0:2000 "$STAGE/system_ext_root/bin/warsaw_fan_misc_bridge"
+    chmod 0755 "$STAGE/system_ext_root/bin/warsaw_fan_misc_bridge"
+    setfattr -n security.selinux -v "u:object_r:dsu_fan_bridge_exec:s0" "$STAGE/system_ext_root/bin/warsaw_fan_misc_bridge"
+
+    cat > "$STAGE/system_ext_root/etc/init/warsaw_fan_misc_bridge.rc" <<'FANRC'
+on post-fs-data
+    rm /data/oplus/os/fan_configs_v2.xml
+    chown system system /sys/devices/platform/soc/soc:xiaomi_fan/pwm_duty
+    chown system system /sys/devices/platform/soc/soc:xiaomi_fan/target_level
+    chmod 0660 /sys/devices/platform/soc/soc:xiaomi_fan/pwm_duty
+    chmod 0660 /sys/devices/platform/soc/soc:xiaomi_fan/target_level
+
+service warsaw_fan_misc_bridge /system_ext/bin/warsaw_fan_misc_bridge
+    class late_start
+    user system
+    group system readproc
+    seclabel u:r:dsu_fan_bridge:s0
+    interface aidl vendor.oplus.hardware.misc.IOplusMisc/default
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    chown system system /sys/devices/platform/soc/soc:xiaomi_fan/pwm_duty
+    chown system system /sys/devices/platform/soc/soc:xiaomi_fan/target_level
+    chmod 0660 /sys/devices/platform/soc/soc:xiaomi_fan/pwm_duty
+    chmod 0660 /sys/devices/platform/soc/soc:xiaomi_fan/target_level
+    start warsaw_fan_misc_bridge
+FANRC
+    chown 0:0 "$STAGE/system_ext_root/etc/init/warsaw_fan_misc_bridge.rc"
+    chmod 0644 "$STAGE/system_ext_root/etc/init/warsaw_fan_misc_bridge.rc"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/init/warsaw_fan_misc_bridge.rc"
+
+    SE_CIL="$STAGE/system_ext_root/etc/selinux/system_ext_sepolicy.cil"
+    if [ -f "$SE_CIL" ] && ! grep -q '(allow init vendor_sysfs_xm_power' "$SE_CIL"; then
+        cat >> "$SE_CIL" <<'FANCIL'
+(allow init vendor_sysfs_xm_power (dir (getattr search open read)))
+(allow init vendor_sysfs_xm_power (file (setattr getattr open read write)))
+(allow dsu_fan_bridge sysfs (dir (getattr search open read)))
+(allow dsu_fan_bridge sysfs (lnk_file (getattr read)))
+(allow dsu_fan_bridge vendor_sysfs_xm_power (dir (getattr search open read)))
+(allow dsu_fan_bridge vendor_sysfs_xm_power (file (getattr open read write)))
+FANCIL
+    fi
+    if [ -f "$SE_CIL" ] && ! grep -q '(allow dsu_color_mode_sync settings_service' "$SE_CIL"; then
+        cat >> "$SE_CIL" <<'V161CIL'
+(allow dsu_color_mode_sync settings_service (service_manager (find)))
+(allow system_server dsu_color_mode_sync (fd (use)))
+(allow system_server dsu_color_mode_sync (fifo_file (read write getattr)))
+(allow stats dsu_charger_service (service_manager (find)))
+(allow stats dsu_charger (binder (call)))
+V161CIL
+        echo "  Added V1.6.1 SELinux rules (dsu_color_mode_sync + stats -> dsu_charger)"
+    fi
+
+    AUDIOX_XML="$STAGE/system_root/my_product/etc/permissions/oplus.product.features_audiox.xml"
+    if [ -f "$AUDIOX_XML" ]; then
+        printf '<oplus-config>
+</oplus-config>
+' > "$AUDIOX_XML"
+        chown 0:0 "$AUDIOX_XML"
+        chmod 0644 "$AUDIOX_XML"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$AUDIOX_XML"
+        echo "  Cleared oplus.product.features_audiox.xml (stop 3s AudioxService loop)"
+    fi
+
+    # Strip Ace 6 stock extra_v3 feature (force Fan Orchestrator v2) + 4 cold-start app flicker features
+    EXT_FEAT="$STAGE/system_root/my_product/etc/extension/com.oplus.oplus-feature.xml"
+    if [ -f "$EXT_FEAT" ]; then
+        sed -i '/oplus\.misc\.fan\.extra_v3\.support/d; /oplus\.software\.display\.adfr_v32_lp/d; /oplus\.software\.starting_window_app_snapshot_support/d; /oplus\.software\.adaptive_smooth_animation/d; /oplus\.software\.performance\.app_extreme_high_refresh/d' "$EXT_FEAT"
+        chown 0:0 "$EXT_FEAT"
+        chmod 0644 "$EXT_FEAT"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$EXT_FEAT"
+        echo "  Stripped extra_v3 + 4 cold-start flicker features from com.oplus.oplus-feature.xml"
+    fi
+
+    # V1.6.3 P0: Remove 1435_CableWireless (collides with CMCC 46000/46007 carrierId=1435, forcing config_oplus_show_5g_pref=false)
+    if [ -d "$STAGE/system_root/my_product/etc/extension/1435_CableWireless" ]; then
+        rm -rf "$STAGE/system_root/my_product/etc/extension/1435_CableWireless"
+        echo "  Removed my_product/etc/extension/1435_CableWireless (fix CMCC 5G drop to 4G)"
+    fi
+    # V1.6.3 P0b: Explicitly enable config_oplus_show_5g_pref=true & fiveg_visible=1 in my_region/etc/extension/oplus_carrier_config.xml
+    # (FiveGDemand.isSupport5GByCarrier reads config_oplus_show_5g_pref via CarrierConfigManager; missing key defaults to false and forces LTE-only mode 22)
+    REG_CC="$STAGE/system_root/my_region/etc/extension/oplus_carrier_config.xml"
+    if [ -f "$REG_CC" ] && ! grep -q 'config_oplus_show_5g_pref' "$REG_CC"; then
+        sed -i 's|</carrier_config>|\t<boolean name="config_oplus_show_5g_pref" value="true"/>\n\t<int name="fiveg_visible" value="1"/>\n</carrier_config>|' "$REG_CC"
+        chown 0:0 "$REG_CC"
+        chmod 0644 "$REG_CC"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$REG_CC"
+        echo "  Enabled config_oplus_show_5g_pref=true & fiveg_visible=1 in my_region/etc/extension/oplus_carrier_config.xml"
+    fi
+
+    # V1.6.3 P1: Strip Ace 6 hardware-only Wi-Fi HAL/SLA/SmartAssistant features & disable SMART_ASSISTANT_FEATURE
+    CONN_FEAT="$STAGE/system_root/my_product/etc/permissions/oplus.features.connectivity.xml"
+    if [ -f "$CONN_FEAT" ]; then
+        sed -i -E '/oplus\.software\.wlan\.(dual_sta|routerboost|connection_selfcure_v3|seamless_switch|dynamic_pcie_gen_switch|smart_antenna|rssi_issue_tracker|vbat|smart_ht40|gtx_controller|power\.limitation|sar\.txduty|download_dbs_or_mcc|dynamic_edcca_v2|qoe_estimate|game_chip)/d' "$CONN_FEAT"
+        chown 0:0 "$CONN_FEAT"
+        chmod 0644 "$CONN_FEAT"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$CONN_FEAT"
+        echo "  Cleaned Ace 6 Wi-Fi HAL/SLA features in oplus.features.connectivity.xml"
+    fi
+    CONN_COMMON="$STAGE/system_root/my_product/etc/permissions/com.oplus.product.connectivity.common.features.xml"
+    if [ -f "$CONN_COMMON" ]; then
+        sed -i -E '/oplus\.software\.wlan\.(assistant|connection_selfcure|seamless_switch|dual_sta|roam_opt|qoe_roaming)/d' "$CONN_COMMON"
+        chown 0:0 "$CONN_COMMON"
+        chmod 0644 "$CONN_COMMON"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$CONN_COMMON"
+        echo "  Cleaned Wi-Fi assistant/selfcure/SLA features in com.oplus.product.connectivity.common.features.xml"
+    fi
+    WIFI_SMART_XML="$STAGE/system_ext_root/etc/connectivity_wifi_smartassistant.xml"
+    if [ -f "$WIFI_SMART_XML" ]; then
+        sed -i 's|<SMART_ASSISTANT_FEATURE>true</SMART_ASSISTANT_FEATURE>|<SMART_ASSISTANT_FEATURE>false</SMART_ASSISTANT_FEATURE>|g' "$WIFI_SMART_XML"
+        chown 0:0 "$WIFI_SMART_XML"
+        chmod 0644 "$WIFI_SMART_XML"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$WIFI_SMART_XML"
+        echo "  Disabled SMART_ASSISTANT_FEATURE in connectivity_wifi_smartassistant.xml"
+    fi
+    NETD_STUB="$REPO/configs/coolapk_fixes/oplus_netd_stub/liboplusNetd.so"
+    if [ -f "$NETD_STUB" ]; then
+        mkdir -p "$STAGE/system_ext_root/lib64/oplusex/com.oplus.NetworkAssistSys"
+        cp -f "$NETD_STUB" "$STAGE/system_ext_root/lib64/oplusex/com.oplus.NetworkAssistSys/liboplusNetd.so"
+        chown 0:0 "$STAGE/system_ext_root/lib64/oplusex/com.oplus.NetworkAssistSys/liboplusNetd.so"
+        chmod 0644 "$STAGE/system_ext_root/lib64/oplusex/com.oplus.NetworkAssistSys/liboplusNetd.so"
+        setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$STAGE/system_ext_root/lib64/oplusex/com.oplus.NetworkAssistSys/liboplusNetd.so"
+        echo "  Installed safe liboplusNetd.so no-op stub (silence 3s OplusNetd dlopen spam)"
+    fi
+    GPU_PANEL="$STAGE/system_root/my_product/etc/extension/sys_graphics_game_gpu_control_panel.json"
+    if [ -f "$GPU_PANEL" ]; then
+        printf '{}
+' > "$GPU_PANEL"
+        chown 0:0 "$GPU_PANEL"
+        chmod 0644 "$GPU_PANEL"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$GPU_PANEL"
+        echo "  Cleared sys_graphics_game_gpu_control_panel.json (prevent GameGpuControlPanel crash)"
+    fi
+    MY_PROD_PROP="$STAGE/system_root/my_product/build.prop"
+    if [ -f "$MY_PROD_PROP" ]; then
+        if grep -q '^ro\.oplus\.display\.screenhole\.positon=' "$MY_PROD_PROP"; then
+            sed -i 's/^ro\.oplus\.display\.screenhole\.positon=.*/ro.oplus.display.screenhole.positon=599,45:673,119/' "$MY_PROD_PROP"
+        else
+            printf '
+ro.oplus.display.screenhole.positon=599,45:673,119
+' >> "$MY_PROD_PROP"
+        fi
+        chown 0:0 "$MY_PROD_PROP"
+        chmod 0644 "$MY_PROD_PROP"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$MY_PROD_PROP"
+        echo "  Set K90U Fluid Cloud punch-hole ro.oplus.display.screenhole.positon=599,45:673,119"
+    fi
+
+    # Engineer & MixLut3D AIDL stubs (prevent SecrecyService ANR in exsystemservice & SurfaceFlinger deadlock)
+    if [ -f "$FAN_FIX_DIR/k90_oplus_engineer_stub" ] && [ -f "$FAN_FIX_DIR/k90_oplus_mixlut_stub" ]; then
+        cp -f "$FAN_FIX_DIR/k90_oplus_engineer_stub" "$STAGE/system_ext_root/bin/vendor-oplus-hardware-engineer-V1-service"
+        cp -f "$FAN_FIX_DIR/k90_oplus_mixlut_stub" "$STAGE/system_ext_root/bin/k90_oplus_mixlut_stub"
+        chown 0:2000 "$STAGE/system_ext_root/bin/vendor-oplus-hardware-engineer-V1-service" "$STAGE/system_ext_root/bin/k90_oplus_mixlut_stub"
+        chmod 0755 "$STAGE/system_ext_root/bin/vendor-oplus-hardware-engineer-V1-service" "$STAGE/system_ext_root/bin/k90_oplus_mixlut_stub"
+        setfattr -n security.selinux -v "u:object_r:dsu_engineer_exec:s0" "$STAGE/system_ext_root/bin/vendor-oplus-hardware-engineer-V1-service"
+        setfattr -n security.selinux -v "u:object_r:dsu_engineer_exec:s0" "$STAGE/system_ext_root/bin/k90_oplus_mixlut_stub"
+
+        cat > "$STAGE/system_ext_root/etc/init/dsu-oplus-engineer.rc" <<'ENGRC'
+service dsu-oplus-engineer /system/system_ext/bin/vendor-oplus-hardware-engineer-V1-service
+    class main
+    user system
+    group system
+    seclabel u:r:dsu_engineer:s0
+    interface aidl vendor.oplus.hardware.engineer.IEngineer/default
+    disabled
+    oneshot
+
+service k90-oplus-mixlut-stub /system/system_ext/bin/k90_oplus_mixlut_stub
+    class main
+    user system
+    group system
+    seclabel u:r:dsu_engineer:s0
+    interface aidl vendor.oplus.hardware.display.MixLut3D.IMixLut3D/default
+    disabled
+    oneshot
+
+on post-fs-data
+    start dsu-oplus-engineer
+    start k90-oplus-mixlut-stub
+ENGRC
+        chown 0:0 "$STAGE/system_ext_root/etc/init/dsu-oplus-engineer.rc"
+        chmod 0644 "$STAGE/system_ext_root/etc/init/dsu-oplus-engineer.rc"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/init/dsu-oplus-engineer.rc"
+
+        cat > "$STAGE/system_ext_root/etc/vintf/manifest/dsu-oplus-engineer.xml" <<'ENGVINTF'
+<manifest version="9.0" type="framework">
+    <hal format="aidl">
+        <name>vendor.oplus.hardware.engineer</name>
+        <version>1</version>
+        <fqname>IEngineer/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>vendor.oplus.hardware.display.MixLut3D</name>
+        <version>1</version>
+        <fqname>IMixLut3D/default</fqname>
+    </hal>
+</manifest>
+ENGVINTF
+        chown 0:0 "$STAGE/system_ext_root/etc/vintf/manifest/dsu-oplus-engineer.xml"
+        chmod 0644 "$STAGE/system_ext_root/etc/vintf/manifest/dsu-oplus-engineer.xml"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/vintf/manifest/dsu-oplus-engineer.xml"
+
+        SE_SVC="$STAGE/system_ext_root/etc/selinux/system_ext_service_contexts"
+        if [ -f "$SE_SVC" ] && ! grep -q 'IMixLut3D/default' "$SE_SVC"; then
+            echo "vendor.oplus.hardware.display.MixLut3D.IMixLut3D/default u:object_r:dsu_engineer_service:s0" >> "$SE_SVC"
+        fi
+        if [ -f "$SE_CIL" ] && ! grep -q '(allow dsu_engineer binder_device' "$SE_CIL"; then
+            cat >> "$SE_CIL" <<'ENGCIL'
+(allow dsu_engineer binder_device (chr_file (ioctl read write open map getattr)))
+(allow dsu_engineer kmsg_device (chr_file (write open getattr)))
+(allow dsu_engineer dsu_engineer_service (service_manager (find)))
+(allow surfaceflinger dsu_engineer_service (service_manager (find)))
+(allow surfaceflinger dsu_engineer (binder (call transfer)))
+(allow dsu_engineer surfaceflinger (binder (call transfer)))
+(allow system_app dsu_engineer_service (service_manager (find)))
+(allow system_app dsu_engineer (binder (call transfer)))
+(allow dsu_engineer system_app (binder (call transfer)))
+ENGCIL
+        fi
+        echo "  Installed k90_oplus_engineer_stub (IEngineer/default) + k90_oplus_mixlut_stub (IMixLut3D/default)"
+    fi
+
+    mkdir -p "$STAGE/system_root/my_product/etc/permissions" "$STAGE/system_root/my_product/etc/fan_configs"
+    for fxml in oplus.feature.fan.xml oplus.feature.fan_pm.xml; do
+        if [ -f "$FAN_FIX_DIR/$fxml" ]; then
+            cp -f "$FAN_FIX_DIR/$fxml" "$STAGE/system_root/my_product/etc/permissions/$fxml"
+            chown 0:0 "$STAGE/system_root/my_product/etc/permissions/$fxml"
+            chmod 0644 "$STAGE/system_root/my_product/etc/permissions/$fxml"
+            setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_product/etc/permissions/$fxml"
+        fi
+    done
+    if [ -f "$FAN_FIX_DIR/fan_configs_v2.xml" ]; then
+        cp -f "$FAN_FIX_DIR/fan_configs_v2.xml" "$STAGE/system_root/my_product/etc/fan_configs/fan_configs_v2.xml"
+        chown 0:0 "$STAGE/system_root/my_product/etc/fan_configs/fan_configs_v2.xml"
+        chmod 0644 "$STAGE/system_root/my_product/etc/fan_configs/fan_configs_v2.xml"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_product/etc/fan_configs/fan_configs_v2.xml"
+    fi
+    echo "  Installed ColorOS native fan AIDL bridge (k90_oplus_misc_fan) + feature XMLs + fan_configs_v2.xml"
+fi
+
+# Round 10-11: Debloat non-essential preloads, keep only Oplus/Breeno Keyboard, restore FileManager, replace Browser with Via
+rm -rf "$STAGE/system_root/my_product/del-app/HeytapReader" \
+       "$STAGE/system_root/my_product/app/BaiduInput_U_Product" \
+       "$STAGE/system_root/my_product/del-app/SogouInput_U_Product_Del" \
+       "$STAGE/system_root/my_stock/app/Instant" \
+       "$STAGE/system_root/my_stock/app/Pictorial" \
+       "$STAGE/system_root/my_stock/priv-app/LinktoWindows" \
+       "$STAGE/system_root/my_stock/app/ChildrenSpace" \
+       "$STAGE/system_root/my_stock/app/OplusOperationManual" \
+       "$STAGE/system_root/my_stock/app/Browser" \
+       "$STAGE/system_root/my_product/priv-app/OVoiceManagerService"
+if [ -f "$REPO/configs/coolapk_fixes/apps/FileManager.apk" ]; then
+    mkdir -p "$STAGE/system_root/my_stock/del-app/FileManager"
+    chown 0:0 "$STAGE/system_root/my_stock/del-app/FileManager"
+    chmod 0755 "$STAGE/system_root/my_stock/del-app/FileManager"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/del-app/FileManager"
+    cp -f "$REPO/configs/coolapk_fixes/apps/FileManager.apk" "$STAGE/system_root/my_stock/del-app/FileManager/FileManager.apk"
+    chown 0:0 "$STAGE/system_root/my_stock/del-app/FileManager/FileManager.apk"
+    chmod 0644 "$STAGE/system_root/my_stock/del-app/FileManager/FileManager.apk"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/del-app/FileManager/FileManager.apk"
+    echo "  Restored /my_stock/del-app/FileManager/FileManager.apk"
+fi
+if [ -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" ]; then
+    mkdir -p "$STAGE/system_root/my_stock/app/ViaBrowser"
+    chown 0:0 "$STAGE/system_root/my_stock/app/ViaBrowser"
+    chmod 0755 "$STAGE/system_root/my_stock/app/ViaBrowser"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/app/ViaBrowser"
+    cp -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
+    chown 0:0 "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
+    chmod 0644 "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
+    # Rebind stock browser desktop shortcuts & system browser configs to Via (mark.via / mark.via.Shell)
+    for ws in "$STAGE/system_root/my_product/etc/launcher/default_workspace.xml" \
+              "$STAGE/system_root/my_product/etc/launcher/default_workspace_simple.xml"; do
+        if [ -f "$ws" ]; then
+            sed -i \
+                -e 's|launcher:className="com.android.browser.BrowserActivity"|launcher:className="mark.via.Shell"|g' \
+                -e 's|launcher:packageName="com.heytap.browser"|launcher:packageName="mark.via"|g' \
+                -e 's|launcher:packageName="com.coloros.browser"|launcher:packageName="mark.via"|g' \
+                "$ws"
+            chown 0:0 "$ws"
+            chmod 0644 "$ws"
+            setfattr -n security.selinux -v "u:object_r:system_file:s0" "$ws"
+        fi
+    done
+    for cfg in "$STAGE/system_root/my_product/etc/refresh_rate_config.xml" \
+               "$STAGE/system_root/my_product/etc/sys_dynamic_frame_config.xml" \
+               "$STAGE/system_root/my_stock/etc/extension/sys_hans_hardcoded_app_type_list.xml" \
+               "$STAGE/system_root/my_stock/etc/extension/sys_memory_nirvana_config.xml" \
+               "$STAGE/system_ext_root/etc/app_launch_opt_list.xml" \
+               "$STAGE/system_ext_root/etc/connectivity_wifi_qoe.xml" \
+               "$STAGE/system_ext_root/etc/connectivity_wifi_smartassistant.xml"; do
+        if [ -f "$cfg" ]; then
+            sed -i 's|com\.heytap\.browser|mark.via|g' "$cfg"
+            chown 0:0 "$cfg"
+            chmod 0644 "$cfg"
+            setfattr -n security.selinux -v "u:object_r:system_file:s0" "$cfg"
+        fi
+    done
+    if [ -f "$STAGE/system_root/my_stock/applist/applist.txt" ]; then
+        sed -i 's|com\.heytap\.browser:Browser\.apk::false|mark.via:ViaBrowser.apk::false|g' "$STAGE/system_root/my_stock/applist/applist.txt"
+        chown 0:0 "$STAGE/system_root/my_stock/applist/applist.txt"
+        chmod 0644 "$STAGE/system_root/my_stock/applist/applist.txt"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/applist/applist.txt"
+    fi
+    echo "  Installed ViaBrowser (mark.via) & updated applist.txt + launcher/refresh_rate/HANS/QoE configs"
+fi
+if [ -f "$REPO/configs/coolapk_fixes/apps/MuneotLog.apk" ]; then
+    mkdir -p "$STAGE/system_root/system/priv-app/MuneotLog"
+    chown 0:0 "$STAGE/system_root/system/priv-app/MuneotLog"
+    chmod 0755 "$STAGE/system_root/system/priv-app/MuneotLog"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/priv-app/MuneotLog"
+    cp -f "$REPO/configs/coolapk_fixes/apps/MuneotLog.apk" "$STAGE/system_root/system/priv-app/MuneotLog/MuneotLog.apk"
+    chown 0:0 "$STAGE/system_root/system/priv-app/MuneotLog/MuneotLog.apk"
+    chmod 0644 "$STAGE/system_root/system/priv-app/MuneotLog/MuneotLog.apk"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/priv-app/MuneotLog/MuneotLog.apk"
+    cat > "$STAGE/system_root/system/etc/permissions/privapp-permissions-muneotlog.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="com.muneotos.loggrabber">
+        <permission name="android.permission.READ_LOGS" />
+    </privapp-permissions>
+</permissions>
+EOF
+    chown 0:0 "$STAGE/system_root/system/etc/permissions/privapp-permissions-muneotlog.xml"
+    chmod 0644 "$STAGE/system_root/system/etc/permissions/privapp-permissions-muneotlog.xml"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/etc/permissions/privapp-permissions-muneotlog.xml"
+    echo "  Installed /system/priv-app/MuneotLog (with READ_LOGS privapp-permissions)"
+fi
+
+# Native fast-charge refresh. The prebuilt uses the bionic link recipe in build_v34.sh.
+XMCHGSHIM_PREBUILT="$REPO/configs/coolapk_fixes/xmchgshim/xmchgshim"
+if [ -f "$XMCHGSHIM_PREBUILT" ]; then
+    XMCHGSHIM_BIN="$STAGE/system_ext_root/bin/xmchgshim"
+    install -o 0 -g 2000 -m 0755 "$XMCHGSHIM_PREBUILT" "$XMCHGSHIM_BIN"
+    setfattr -n security.selinux -v "u:object_r:dsu_charger_exec:s0" "$XMCHGSHIM_BIN"
+    echo "  Installed native xmchgshim prebuilt"
+fi
+
+FASTCHG_RC="$STAGE/system_ext_root/etc/init/muneot_fastchg_uevent.rc"
+cat > "$FASTCHG_RC" <<'FASTCHGRC'
+on boot
+    chown system system /sys/class/power_supply/battery/uevent
+    chmod 0664 /sys/class/power_supply/battery/uevent
+
+on property:sys.boot_completed=1
+    chown system system /sys/class/power_supply/battery/uevent
+    chmod 0664 /sys/class/power_supply/battery/uevent
+FASTCHGRC
+chown 0:0 "$FASTCHG_RC"
+chmod 0644 "$FASTCHG_RC"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$FASTCHG_RC"
+
+SE_CIL="$STAGE/system_ext_root/etc/selinux/system_ext_sepolicy.cil"
+while IFS= read -r rule; do
+    if ! grep -Fxq -- "$rule" "$SE_CIL"; then
+        printf '\n%s\n' "$rule" >> "$SE_CIL"
+    fi
+done <<'FASTCHGCIL'
+(allow dsu_charger dsu_charger (netlink_kobject_uevent_socket (create bind read getattr getopt setopt)))
+(allow dsu_charger vendor_sysfs_battery_supply (file (write)))
+(allow init vendor_sysfs_battery_supply (dir (getattr search open read)))
+(allow init vendor_sysfs_battery_supply (file (setattr getattr open read write)))
+(allow horae dsu_charger_service (service_manager (find)))
+(allow horae dsu_charger (binder (call transfer)))
+(allow dsu_charger horae (binder (transfer)))
+(allow midasd dsu_charger_service (service_manager (find)))
+(allow midasd dsu_charger (binder (call transfer)))
+(allow dsu_charger midasd (binder (transfer)))
+FASTCHGCIL
+
+echo "== [2.9/6] Prepare Face Unlock fix: repack odm_a (drop 5 miface) + vendor_a (inject 7 facehal) =="
+FACE_SRC="$REPO/configs/coolapk_fixes/facehal/ColorOS/vendor"
+test -s "$FACE_SRC/bin/hw/android.hardware.biometrics.face-service.facehal" || die "Missing facehal source in $FACE_SRC"
+
+ODM_MNT="$STAGE/odm_mnt"; VEND_MNT="$STAGE/vend_mnt"
+mkdir -p "$ODM_MNT" "$VEND_MNT" "$STAGE/odm_root" "$STAGE/vendor_root"
+mount -t erofs -o ro,loop "$STOCK_PARTS/odm_a.img" "$ODM_MNT"
+cp -a --preserve=all "$ODM_MNT/." "$STAGE/odm_root/"
+umount "$ODM_MNT"
+for mf in     bin/hw/mifaced     etc/init/miface.rc     etc/init/miface_start_wait_mitee_boot_completed.rc     etc/vintf/manifest/android.hardware.biometrics.face-v4.xml     lib64/libmiface.so; do
+    rm -f "$STAGE/odm_root/$mf"
+done
+echo "  Removed 5 miface conflict files from odm_root"
+
+mount -t erofs -o ro,loop "$STOCK_PARTS/vendor_a.img" "$VEND_MNT"
+cp -a --preserve=all "$VEND_MNT/." "$STAGE/vendor_root/"
+umount "$VEND_MNT"
+cp -f "$FACE_SRC/bin/hw/android.hardware.biometrics.face-service.facehal" "$STAGE/vendor_root/bin/hw/"
+chown 0:2000 "$STAGE/vendor_root/bin/hw/android.hardware.biometrics.face-service.facehal"
+chmod 0755 "$STAGE/vendor_root/bin/hw/android.hardware.biometrics.face-service.facehal"
+setfattr -n security.selinux -v "u:object_r:hal_allocator_default_exec:s0" "$STAGE/vendor_root/bin/hw/android.hardware.biometrics.face-service.facehal"
+
+cp -f "$FACE_SRC/etc/init/android.hardware.biometrics.face-service.facehal.rc" "$STAGE/vendor_root/etc/init/"
+cp -f "$FACE_SRC/etc/vintf/manifest/android.hardware.biometrics.face-service.facehal.xml" "$STAGE/vendor_root/etc/vintf/manifest/"
+for vf in etc/init/android.hardware.biometrics.face-service.facehal.rc etc/vintf/manifest/android.hardware.biometrics.face-service.facehal.xml; do
+    chown 0:0 "$STAGE/vendor_root/$vf"
+    chmod 0644 "$STAGE/vendor_root/$vf"
+    setfattr -n security.selinux -v "u:object_r:vendor_configs_file:s0" "$STAGE/vendor_root/$vf"
+done
+
+for vlib in libfacehal_jni.so libjni_stfaceunlock_api.so libtensorflowlite.so libtensorflowlite_gpu_delegate.so; do
+    cp -f "$FACE_SRC/lib64/$vlib" "$STAGE/vendor_root/lib64/$vlib"
+    chown 0:0 "$STAGE/vendor_root/lib64/$vlib"
+    chmod 0644 "$STAGE/vendor_root/lib64/$vlib"
+    setfattr -n security.selinux -v "u:object_r:vendor_file:s0" "$STAGE/vendor_root/lib64/$vlib"
+done
+echo "  Injected 7 facehal files + verified SELinux xattrs into vendor_root"
 
 echo "== [3/6] Pack EROFS images (lz4hc,9, preserving all UID/GID/mode/security.selinux xattrs) =="
 mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/ "$OUT_PARTS/system_a.img" "$STAGE/system_root"
 mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/system_ext "$OUT_PARTS/system_ext_a.img" "$STAGE/system_ext_root"
 mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/product "$OUT_PARTS/product_a.img" "$STAGE/product_root"
 mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/mi_ext "$OUT_PARTS/mi_ext_a.img" "$STAGE/mi_ext_empty"
+mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/odm "$OUT_PARTS/odm_a.img" "$STAGE/odm_root"
+mkfs.erofs -zlz4hc,9 -T 1230768000 --mount-point=/vendor "$OUT_PARTS/vendor_a.img" "$STAGE/vendor_root"
 ls -lh "$OUT_PARTS/"
 
 echo "== [3.5/6] Verify critical SELinux xattrs inside packed system_a.img =="
@@ -155,13 +727,24 @@ for check_pair in \
     "my_stock:u:object_r:system_file:s0" \
     "product:u:object_r:rootfs:s0" \
     "system_ext:u:object_r:rootfs:s0" \
+    "system/product:u:object_r:system_file:s0" \
+    "system/system_ext:u:object_r:system_file:s0" \
     "system/bin/init:u:object_r:init_exec:s0"; do
     rel="${check_pair%%:*}"
     exp="${check_pair#*:}"
-    got=$(getfattr --only-values -n security.selinux "$CHK_MNT/$rel" 2>/dev/null | tr -d '\0')
+    got=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/$rel" 2>/dev/null | tr -d '\0')
     echo "  xattr /$rel = $got (expected $exp)"
     [ "$got" = "$exp" ] || { umount "$CHK_MNT"; die "SELinux label mismatch on /$rel: got '$got' expected '$exp'"; }
 done
+umount "$CHK_MNT"
+mount -t erofs -o ro,loop "$OUT_PARTS/odm_a.img" "$CHK_MNT"
+test ! -e "$CHK_MNT/bin/hw/mifaced" || { umount "$CHK_MNT"; die "odm_a still contains mifaced!"; }
+test ! -e "$CHK_MNT/etc/vintf/manifest/android.hardware.biometrics.face-v4.xml" || { umount "$CHK_MNT"; die "odm_a still contains face-v4.xml!"; }
+umount "$CHK_MNT"
+mount -t erofs -o ro,loop "$OUT_PARTS/vendor_a.img" "$CHK_MNT"
+got_face=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/bin/hw/android.hardware.biometrics.face-service.facehal" 2>/dev/null | tr -d '\0')
+echo "  xattr /vendor/bin/hw/facehal = $got_face"
+[ "$got_face" = "u:object_r:hal_allocator_default_exec:s0" ] || { umount "$CHK_MNT"; die "vendor_a facehal xattr mismatch: $got_face"; }
 umount "$CHK_MNT"
 echo "EROFS SELINUX XATTR VERIFY OK!"
 
@@ -176,13 +759,13 @@ python3 "$REPO/scripts/lpmake.py" \
     --group-a-max "$GROUP_MAX" \
     --group-b-max "$GROUP_MAX" \
     --virtual-ab \
-    --part "odm_a:1:$STOCK_PARTS/odm_a.img" \
+    --part "odm_a:1:$OUT_PARTS/odm_a.img" \
     --part "system_a:1:$OUT_PARTS/system_a.img" \
     --part "system_dlkm_a:1:$STOCK_PARTS/system_dlkm_a.img" \
     --part "system_ext_a:1:$OUT_PARTS/system_ext_a.img" \
     --part "product_a:1:$OUT_PARTS/product_a.img" \
     --part "mi_ext_a:1:$OUT_PARTS/mi_ext_a.img" \
-    --part "vendor_a:1:$STOCK_PARTS/vendor_a.img" \
+    --part "vendor_a:1:$OUT_PARTS/vendor_a.img" \
     --part "vendor_dlkm_a:1:$STOCK_PARTS/vendor_dlkm_a.img" \
     --part "mi_product_a:1:$STOCK_PARTS/mi_product_a.img" \
     --part "odm_b:2" \
@@ -214,13 +797,18 @@ rm -f "$SPARSE_SUPER"
 sync
 echo 3 > /proc/sys/vm/drop_caches
 dd if="$ZST_WSL" of="$RELEASE_DIR/images/super.img.zst" bs=16M status=none
-rm -f "$ZST_WSL"
+rm -f "$ZST_WSL" "$RELEASE_DIR/images/super.img"
 
-cp -a "$STOCK_ROM/images/vbmeta.img" "$RELEASE_DIR/images/vbmeta.img"
-cp -a "$STOCK_ROM/images/vbmeta_system.img" "$RELEASE_DIR/images/vbmeta_system.img"
-cp -a "$STOCK_ROM/images/boot.img" "$RELEASE_DIR/images/boot.img"
-cp -a "$STOCK_ROM/images/init_boot.img" "$RELEASE_DIR/images/init_boot.img"
-if [ ! -f "$RELEASE_DIR/bin/windows/fastboot.exe" ]; then
+if [ -d "$STOCK_ROM/images" ]; then
+    cp -a "$STOCK_ROM/images/boot.img" "$RELEASE_DIR/images/boot.img"
+    cp -a "$STOCK_ROM/images/init_boot.img" "$RELEASE_DIR/images/init_boot.img"
+fi
+if [ -f "$REPO/configs/vbmeta/vbmeta_disabled.img" ] && [ -f "$REPO/configs/vbmeta/vbmeta_system_disabled.img" ]; then
+    cp -f "$REPO/configs/vbmeta/vbmeta_disabled.img" "$RELEASE_DIR/images/vbmeta.img"
+    cp -f "$REPO/configs/vbmeta/vbmeta_system_disabled.img" "$RELEASE_DIR/images/vbmeta_system.img"
+    echo "  Installed verified unsigned flags=3 vbmeta.img & vbmeta_system.img into release images/"
+fi
+if [ ! -f "$RELEASE_DIR/bin/windows/fastboot.exe" ] && [ -d "$STOCK_ROM/bin" ]; then
     cp -a "$STOCK_ROM/bin/." "$RELEASE_DIR/bin/"
 fi
 if [ -d "$STOCK_ROM/windows-driver(驱动)" ] && [ ! -d "$RELEASE_DIR/windows-driver(驱动)" ]; then

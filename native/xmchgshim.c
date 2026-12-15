@@ -29,8 +29,10 @@ typedef int (*AParcel_stringAllocator)(void *stringData, int32_t length, char **
 #define ANDROID_LOG_INFO 4
 #define ANDROID_LOG_ERROR 6
 #define O_RDONLY 0
+#define O_WRONLY 1
 #define O_CLOEXEC 02000000
 
+typedef long pthread_t;
 typedef void (*init_fn)(void);
 struct bionic_structors { init_fn *preinit, *init, *fini; };
 
@@ -41,8 +43,14 @@ extern int __android_log_print(int prio, const char *tag, const char *fmt, ...);
 
 extern int open(const char *path, int flags, ...);
 extern long read(int fd, void *buf, size_t count);
+extern long write(int fd, const void *buf, size_t count);
 extern int close(int fd);
 extern unsigned int sleep(unsigned int seconds);
+extern int usleep(unsigned int usec);
+struct pthread_attr_t;
+extern int pthread_create(pthread_t *thread, const struct pthread_attr_t *attr,
+                          void *(*start_routine)(void *), void *arg);
+extern int pthread_detach(pthread_t thread);
 extern void *malloc(size_t size);
 extern void free(void *ptr);
 extern size_t strlen(const char *s);
@@ -122,39 +130,48 @@ static int read_sysfs_int(const char *path, int *out) {
     return 0;
 }
 
+struct fastchg_state {
+    int qct;
+    int pmax;
+    char real_type[32];
+};
+
+static int battery_is_charging(void) {
+    char status[32];
+    return read_sysfs_str("/sys/class/power_supply/battery/status", status, sizeof(status)) == 0 &&
+           (strcmp(status, "Charging") == 0 || strcmp(status, "Full") == 0);
+}
+
+static int read_fastchg_state(struct fastchg_state *state, int require_real_type) {
+    if (read_sysfs_int("/sys/class/xm_power/charger/charger_common/quick_charge_type", &state->qct) == 0 &&
+        read_sysfs_int("/sys/class/xm_power/charger/charger_common/power_max", &state->pmax) == 0) {
+        int result = read_sysfs_str("/sys/class/xm_power/charger/charger_common/real_type",
+                                    state->real_type, sizeof(state->real_type));
+        if (!require_real_type || (result == 0 && state->real_type[0] != '\0')) return 0;
+    }
+    if (read_sysfs_int("/sys/class/qcom-battery/quick_charge_type", &state->qct) == 0 &&
+        read_sysfs_int("/sys/class/qcom-battery/power_max", &state->pmax) == 0) {
+        int result = read_sysfs_str("/sys/class/qcom-battery/real_type",
+                                    state->real_type, sizeof(state->real_type));
+        if (!require_real_type || (result == 0 && state->real_type[0] != '\0')) return 0;
+    }
+    return -1;
+}
+
+static int is_fastchg(const struct fastchg_state *state) {
+    return state->qct > 0 && strcmp(state->real_type, "SDP") != 0 &&
+           strcmp(state->real_type, "USB") != 0 && strcmp(state->real_type, "Unknown") != 0;
+}
+
 static void read_xiaomi_fastchg(int *out_icon, int *out_watt) {
     *out_icon = 0;
     *out_watt = 0;
 
-    char batt_status[32] = {0};
-    if (read_sysfs_str("/sys/class/power_supply/battery/status", batt_status, sizeof(batt_status)) != 0) {
-        return;
-    }
-    if (strcmp(batt_status, "Charging") != 0 && strcmp(batt_status, "Full") != 0) {
-        return;
-    }
+    struct fastchg_state state = {0};
+    if (!battery_is_charging() || read_fastchg_state(&state, 0) != 0 || !is_fastchg(&state)) return;
 
-    int qct = 0, pmax = 0;
-    char rtype[32] = {0};
-    int ok = 0;
-
-    if (read_sysfs_int("/sys/class/xm_power/charger/charger_common/quick_charge_type", &qct) == 0 &&
-        read_sysfs_int("/sys/class/xm_power/charger/charger_common/power_max", &pmax) == 0) {
-        read_sysfs_str("/sys/class/xm_power/charger/charger_common/real_type", rtype, sizeof(rtype));
-        ok = 1;
-    } else if (read_sysfs_int("/sys/class/qcom-battery/quick_charge_type", &qct) == 0 &&
-               read_sysfs_int("/sys/class/qcom-battery/power_max", &pmax) == 0) {
-        read_sysfs_str("/sys/class/qcom-battery/real_type", rtype, sizeof(rtype));
-        ok = 1;
-    }
-
-    if (!ok || qct <= 0) return;
-    if (strcmp(rtype, "SDP") == 0 || strcmp(rtype, "USB") == 0 || strcmp(rtype, "Unknown") == 0) {
-        return;
-    }
-
-    int icon = (qct >= 3) ? 3 : 1; /* 1=fast charge, 3=SuperVOOC */
-    int watt = (pmax > 0) ? pmax : 18;
+    int icon = (state.qct >= 3) ? 3 : 1; /* 1=fast charge, 3=SuperVOOC */
+    int watt = (state.pmax > 0) ? state.pmax : 18;
     *out_icon = icon;
     *out_watt = watt;
 
@@ -163,8 +180,48 @@ static void read_xiaomi_fastchg(int *out_icon, int *out_watt) {
         g_last_watt = watt;
         __android_log_print(ANDROID_LOG_INFO, TAG,
             "Xiaomi fastchg: qct=%d pmax=%d real_type=%s -> uiIconType=%d uiPower=%dW",
-            qct, pmax, rtype, icon, watt);
+            state.qct, state.pmax, state.real_type, icon, watt);
     }
+}
+
+static int emit_battery_uevent(void) {
+    int fd = open("/sys/class/power_supply/battery/uevent", O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    static const char change[] = "change\n";
+    long n = write(fd, change, sizeof(change) - 1);
+    close(fd);
+    return n == sizeof(change) - 1;
+}
+
+static void *watch_fastchg(void *arg) {
+    (void)arg;
+    struct fastchg_state last = {0};
+
+    for (;;) {
+        if (!battery_is_charging()) {
+            last.qct = 0;
+            sleep(3);
+            continue;
+        }
+
+        struct fastchg_state state = {0};
+        if (read_fastchg_state(&state, 1) == 0 &&
+            (state.qct != last.qct || state.pmax != last.pmax ||
+             strcmp(state.real_type, last.real_type) != 0)) {
+            last = state;
+            if (is_fastchg(&state)) {
+                /* xm_power upgrades charging without notifying the battery supply. */
+                int sent = emit_battery_uevent();
+                usleep(300000);
+                sent += emit_battery_uevent();
+                __android_log_print(ANDROID_LOG_INFO, TAG,
+                    "Fast charge changed: qct=%d pmax=%d real_type=%s, uevents=%d/2",
+                    state.qct, state.pmax, state.real_type, sent);
+            }
+        }
+        sleep(1);
+    }
+    return NULL;
 }
 
 static int alloc_str_cb(void *stringData, int32_t length, char **buffer) {
@@ -365,6 +422,16 @@ int main(int argc, char **argv, char **envp) {
 
     binder_status_t st = AServiceManager_addService(svc, DEF_SVC);
     __android_log_print(ANDROID_LOG_INFO, TAG, "addService(%s) status=%d", DEF_SVC, st);
+
+    if (st == STATUS_OK) {
+        pthread_t watcher;
+        int err = pthread_create(&watcher, NULL, watch_fastchg, NULL);
+        if (err == 0) {
+            pthread_detach(watcher);
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, TAG, "Fast charge watcher start failed: %d", err);
+        }
+    }
 
     ABinderProcess_joinThreadPool();
     return 0;
