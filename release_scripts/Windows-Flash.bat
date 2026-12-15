@@ -1,142 +1,152 @@
 @echo off
 setlocal enabledelayedexpansion
-TITLE Redmi K90 Ultra ColorOS 17 ÕýÊ½ÏßË¢°ü [ÇëÎðµã»÷´°¿ÚÎÄ×ÖÇøÓò£¬¿¨×¡°´»Ø³µ»Ö¸´]
-color 0B
+cd /d "%~dp0"
+title MuneotOS V1.6.4 - Redmi K90 Ultra (warsaw) ï¿½ï¿½Ê½ï¿½ï¿½Ë¢ï¿½ï¿½ï¿½ï¿½
 
-if exist "%~dp0bin\windows" set "PATH=%~dp0bin\windows;%PATH%"
-if not exist "%~dp0bin\windows\fastboot.exe" (
-    echo [´íÎó] Î´ÕÒµ½ bin\windows\fastboot.exe£¬ÇëÏÈ½«Ë¢»ú°üÍêÕû½âÑ¹ÎªÎÄ¼þ¼Ð£¡
-    pause
-    exit /b 1
-)
+set "FB=%~dp0bin\windows\fastboot.exe"
+set "ZSTD=%~dp0bin\windows\zstd.exe"
+set "IMG=%~dp0images"
 
-echo ========================================================================================
-echo ========================================================================================
+echo ====================================================================
+echo   MuneotOS V1.6.4  ^|  Redmi K90 Ultra (warsaw) ï¿½ï¿½Ê½ï¿½ï¿½Ë¢ï¿½ï¿½
+echo ====================================================================
 echo.
-echo  [Ë¢Ç°±Ø¶Á]
-echo   1. ÇëÏÈÔËÐÐ 1-±¸·ÝÔ­³§¹Ø¼ü·ÖÇø(ADB-Root).bat ±¸·ÝÔ­³§¹Ø¼ü·ÖÇø£¬²¢×ÔÐÐ±¸·ÝÖØÒª¸öÈËÊý¾Ý¡£
-echo   2. ±¾°ü¡¾²»¸Ä¶¯¡¿Ô­³§ boot / init_boot / vendor_boot / dtbo / recovery / »ù´ø£¬Ë¢Èë super¡¢vbmeta ¼°´¿¾»Ô­³§ boot Óë init_boot£¨Çå³ý¾É Root ºÛ¼££©¡£
-echo   3. Çë½«ÊÖ»ú¹Ø»úºó³¤°´ ÒôÁ¿- ¼Ó µçÔ´¼ü ½øÈë FASTBOOT Ä£Ê½£¬Ê¹ÓÃÔ­×°Êý¾ÝÏßÁ¬½ÓµçÄÔ¡£
-echo   4. ½âÑ¹ super.img.zst Ðèµ±Ç°´ÅÅÌÔ¤ÁôÔ¼ 12 GB ¿ÉÓÃ¿Õ¼ä£»Ë¢»úÇ°Çë¹Ø±ÕÆäËûÊÖ»úÖúÊÖ»ò¹¤¾ßÏä¡£
-echo ========================================================================================
+echo   [ï¿½ï¿½È«Ëµï¿½ï¿½]
+echo   - Ë¢ï¿½ï¿½Ç°ï¿½ï¿½È·ï¿½ï¿½ï¿½Ñ½ï¿½ï¿½ï¿½ Bootloaderï¿½ï¿½ï¿½ï¿½ï¿½Úµï¿½ï¿½Ô°ï¿½×°ï¿½ï¿½ Fastboot ï¿½ï¿½ï¿½ï¿½
+echo   - ï¿½×´ï¿½Ë¢ï¿½ë½¨ï¿½ï¿½ï¿½ï¿½Ë«ï¿½ï¿½ [1-ï¿½ï¿½ï¿½ï¿½Ô­ï¿½ï¿½ï¿½Ø¼ï¿½ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½æ±¾ï¿½ï¿½ï¿½Ö¿â±¸ï¿½ï¿½
+echo   - ï¿½ï¿½ï¿½Å±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ persist / modemst / fsg / fsc / devinfo / frp
 echo.
-
-echo [1/5] ÕýÔÚ¼ì²â Fastboot Éè±¸Óë»úÐÍËø×´Ì¬£¬Èç¿¨ÔÚÕâÀïÇëÈ·ÈÏÊÖ»úÒÑ½ø Fastboot ²¢×°ºÃÇý¶¯...
-fastboot getvar product > "%TEMP%\fb_prod.tmp" 2>&1
-set "DEV_PROD="
-for /f "tokens=2 delims=: " %%a in ('findstr /i "product:" "%TEMP%\fb_prod.tmp"') do set "DEV_PROD=%%a"
-del /f /q "%TEMP%\fb_prod.tmp" >nul 2>&1
-
-if /i not "!DEV_PROD!"=="warsaw" (
-    echo [°²È«À¹½Ø] ¼ì²âµ½»úÐÍÎª "!DEV_PROD!"£¬²»ÊÇ Redmi K90 Ultra warsaw£¡ÒÑÖÐÖ¹Ë¢Èë¡£
-    pause
-    exit /b 1
-)
-
-fastboot getvar unlocked > "%TEMP%\fb_unlk.tmp" 2>&1
-set "DEV_UNLOCK="
-for /f "tokens=2 delims=: " %%a in ('findstr /i "unlocked:" "%TEMP%\fb_unlk.tmp"') do set "DEV_UNLOCK=%%a"
-del /f /q "%TEMP%\fb_unlk.tmp" >nul 2>&1
-
-if /i not "!DEV_UNLOCK!"=="yes" (
-    echo [°²È«À¹½Ø] ¼ì²âµ½ Bootloader Î´½âËø unlocked=!DEV_UNLOCK!£¡ÒÑÖÐÖ¹Ë¢Èë¡£
-    pause
-    exit /b 1
-)
-echo [Í¨¹ý] ÒÑÈ·ÈÏÄ¿±êÉè±¸: warsaw£¬Bootloader ÒÑ½âËø
+echo   ï¿½ï¿½Ñ¡ï¿½ï¿½Ë¢ï¿½ï¿½Ä£Ê½:
+echo     [Y] ï¿½×´ï¿½È«ï¿½Â°ï¿½×° [ï¿½Æ¼ï¿½: Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½×²ï¿½ + ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ï¿½ï¿½ï¿½]
+echo     [N] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ + ï¿½ï¿½ Root: ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÏµÍ³, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ boot/init_boot]
 echo.
+set /p "WIPE_DATA=ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Y ï¿½ï¿½ N ï¿½ó°´»Ø³ï¿½: "
+if /i "%WIPE_DATA%"=="Y" goto :MODE_OK
+if /i "%WIPE_DATA%"=="N" goto :MODE_OK
+echo [ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð§ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Y ï¿½ï¿½ Nï¿½ï¿½
+pause
+exit /b 1
 
-if exist "%~dp0images\super.img.zst" (
-    if not exist "%~dp0images\super.img" (
-        echo [2/5] ÕýÔÚ½âÑ¹ images\super.img.zst µ½ images\super.img£¬ÇëÉÔºò...
-        zstd -d "%~dp0images\super.img.zst" -o "%~dp0images\super.img"
-        if errorlevel 1 (
-            echo [´íÎó] super.img.zst ½âÑ¹Ê§°Ü£¬Çë¼ì²é´ÅÅÌÊ£Óà¿Õ¼ä£¡
-            pause
-            exit /b 1
-        )
-    )
-)
-if not exist "%~dp0images\super.img" (
-    echo [´íÎó] È±ÉÙ images\super.img£¡
-    pause
-    exit /b 1
-)
-
+:MODE_OK
 echo.
-echo ÇëÑ¡ÔñË¢ÈëÄ£Ê½£º
-echo   [Y] Ê×´Î´Ó HyperOS Ë¢Èë ColorOS 17£¬Çå³ý userdata Óë metadata£¬¾ø²»Çå³ý FRP
-echo   [N] ±¾µØÓÅ»¯ÎÞËðÉý¼¶£¬±£ÁôÈ«²¿Ó¦ÓÃÓë¸öÈËÊý¾Ý£¬½ö¸üÐÂ super Óë vbmeta
-set /p wipeData="ÇëÊäÈë Y »ò N ²¢»Ø³µ: "
-echo.
-
-echo [3/5] ÕýÔÚË¢Èë super ·ÖÇø£¬ÇëÎð¶Ï¿ªÊý¾ÝÏß£¬Ô¼Ðè 1-3 ·ÖÖÓ...
-fastboot flash super "%~dp0images\super.img"
+echo [1/6] ï¿½ï¿½ï¿½ Fastboot ï¿½è±¸...
+"%FB%" getvar product 2>&1 | findstr /i "warsaw" >nul
 if errorlevel 1 (
-    echo [Ê§°Ü] super ·ÖÇøË¢ÈëÊ§°Ü£¡Çë¼ì²éÊý¾ÝÏß»ò USB ½Ó¿ÚºóÖØÊÔ£¬»òÔËÐÐ»Ø¹ö½Å±¾¡£
+    echo [ï¿½ï¿½ï¿½ï¿½] Î´ï¿½ï¿½âµ½ Redmi K90 Ultra ï¿½è±¸ï¿½ï¿½ï¿½ë½«ï¿½Ö»ï¿½ï¿½ï¿½ï¿½ï¿½ Fastboot Ä£Ê½ï¿½ï¿½ï¿½ï¿½ï¿½Ô£ï¿½
     pause
     exit /b 1
 )
+"%FB%" getvar unlocked 2>&1 | findstr /i "yes" >nul
+if errorlevel 1 (
+    echo [ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½âµ½ Bootloader Î´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Þ·ï¿½Ë¢ï¿½ë£¡
+    pause
+    exit /b 1
+)
+echo   ï¿½è±¸Ð£ï¿½ï¿½Í¨ï¿½ï¿½: Redmi K90 Ultra [warsaw] / BL ï¿½Ñ½ï¿½ï¿½ï¿½
 
 echo.
-echo [4/5] ÕýÔÚË¢Èë vbmeta_a ¹Ø±Õ dm-verity Ð£Ñé Óë vbmeta_system_a...
-fastboot --disable-verity --disable-verification flash vbmeta_a "%~dp0images\vbmeta.img"
-if errorlevel 1 (
-    echo [Ê§°Ü] vbmeta_a Ë¢ÈëÊ§°Ü£¡
-    pause
-    exit /b 1
-)
-fastboot flash vbmeta_system_a "%~dp0images\vbmeta_system.img"
-if errorlevel 1 (
-    echo [Ê§°Ü] vbmeta_system_a Ë¢ÈëÊ§°Ü£¡
-    pause
-    exit /b 1
-)
-echo.
-echo [4.2/5] ÕýÔÚË¢Èë´¿¾»Ô­³§ boot_a Óë init_boot_a »Ö¸´ÎÞ Root Ô­³§ÄÚºË...
-fastboot flash boot_a "%~dp0images\boot.img"
-if errorlevel 1 (
-    echo [Ê§°Ü] boot_a Ë¢ÈëÊ§°Ü£¡
-    pause
-    exit /b 1
-)
-fastboot flash init_boot_a "%~dp0images\init_boot.img"
-if errorlevel 1 (
-    echo [Ê§°Ü] init_boot_a Ë¢ÈëÊ§°Ü£¡
-    pause
-    exit /b 1
-)
-
-if /i "!wipeData!"=="y" (
-    echo.
-    echo [4.5/5] Ê×´ÎË¢»ú£ºÕýÔÚÇå³ý userdata Óë metadata£¬±£Áô FRP...
-    fastboot erase userdata
-    if errorlevel 1 (
-        echo [¾¯¸æ] erase userdata ·µ»ØÒì³££¬Çë¼ì²é£¡
+echo [2/6] ×¼ï¿½ï¿½ super.img ï¿½ï¿½ï¿½ï¿½...
+if not exist "%IMG%\super.img" (
+    if not exist "%IMG%\super.img.zst" (
+        echo [ï¿½ï¿½ï¿½ï¿½] È±ï¿½ï¿½ images\super.img.zst ï¿½Ä¼ï¿½ï¿½ï¿½
         pause
         exit /b 1
     )
-    fastboot erase metadata
+    echo   ï¿½ï¿½ï¿½Ú½ï¿½Ñ¹ super.img.zstï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÄµÈ´ï¿½Ô¼ 30-60 ï¿½ï¿½...
+    "%ZSTD%" -d -f "%IMG%\super.img.zst" -o "%IMG%\super.img"
     if errorlevel 1 (
-        echo [¾¯¸æ] erase metadata ·µ»ØÒì³££¬Çë¼ì²é£¡
+        echo [ï¿½ï¿½ï¿½ï¿½] super.img.zst ï¿½ï¿½Ñ¹Ê§ï¿½Ü£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê£ï¿½ï¿½Õ¼ï¿½ï¿½Ç·ï¿½ï¿½ï¿½ï¿½ 12 GBï¿½ï¿½
         pause
         exit /b 1
     )
+) else (
+    echo   ï¿½ï¿½âµ½ï¿½Ñ½ï¿½Ñ¹ï¿½ï¿½ images\super.imgï¿½ï¿½Ö±ï¿½ï¿½Ê¹ï¿½Ã¡ï¿½
 )
 
 echo.
-echo [5/5] ÕýÔÚËø¶¨ A ²Û²¢ÖØÆôÊÖ»ú...
-fastboot set_active a
-if errorlevel 1 (
-    echo [Ê§°Ü] set_active a Ê§°Ü£¡
-    pause
-    exit /b 1
-)
-fastboot reboot
+echo [3/6] ï¿½Ð»ï¿½ï¿½ï¿½ A ï¿½ï¿½Î»ï¿½ï¿½×¼ï¿½ï¿½ï¿½×²ï¿½ï¿½ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½...
+"%FB%" set_active a
+
+if /i "%WIPE_DATA%"=="Y" goto :FLASH_FULL_FW
+
+echo   [ï¿½ï¿½ï¿½ï¿½ Root ï¿½ï¿½ï¿½ï¿½Ä£Ê½] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ boot / init_boot / vbmetaï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ super ÏµÍ³ï¿½ï¿½ï¿½ï¿½...
+goto :FLASH_SUPER
+
+:FLASH_FULL_FW
+echo   [ï¿½×´ï¿½Í¨Ë¢Ä£Ê½] ï¿½ï¿½ï¿½ï¿½Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½ï¿½ï¿½ï¿½ï¿½×²ï¿½Ì¼ï¿½...
+"%FB%" flash abl_ab "%IMG%\abl.elf" || goto :FAIL
+"%FB%" flash xbl_ab "%IMG%\xbl_s.melf" || goto :FAIL
+"%FB%" flash xbl_config_ab "%IMG%\xbl_config.elf" || goto :FAIL
+"%FB%" flash cpucp_dtb_ab "%IMG%\cpucp_dtbs.elf" || goto :FAIL
+"%FB%" flash shrm_ab "%IMG%\shrm.elf" || goto :FAIL
+"%FB%" flash aop_ab "%IMG%\aop.mbn" || goto :FAIL
+"%FB%" flash aop_config_ab "%IMG%\aop_devcfg.mbn" || goto :FAIL
+"%FB%" flash tz_ab "%IMG%\tz.mbn" || goto :FAIL
+"%FB%" flash devcfg_ab "%IMG%\devcfg.mbn" || goto :FAIL
+"%FB%" flash featenabler_ab "%IMG%\featenabler.mbn" || goto :FAIL
+"%FB%" flash hyp_ab "%IMG%\hypvmperformance.mbn" || goto :FAIL
+"%FB%" flash uefi_ab "%IMG%\uefi.elf" || goto :FAIL
+"%FB%" flash uefisecapp_ab "%IMG%\uefi_sec.mbn" || goto :FAIL
+"%FB%" flash spuservice_ab "%IMG%\spu_service.mbn" || goto :FAIL
+"%FB%" flash modem_ab "%IMG%\NON-HLOS.bin" || goto :FAIL
+"%FB%" flash modemfirmware_ab "%IMG%\MODEM-FW.bin" || goto :FAIL
+"%FB%" flash bluetooth_ab "%IMG%\BTFM.bin" || goto :FAIL
+"%FB%" flash idmanager_ab "%IMG%\idmanager.mbn" || goto :FAIL
+"%FB%" flash dsp_ab "%IMG%\dspso.bin" || goto :FAIL
+"%FB%" flash keymaster_ab "%IMG%\keymint.mbn" || goto :FAIL
+"%FB%" flash qupfw_ab "%IMG%\qupv3fw.elf" || goto :FAIL
+"%FB%" flash multiimgoem_ab "%IMG%\multi_image.mbn" || goto :FAIL
+"%FB%" flash multiimgqti_ab "%IMG%\multi_image_qti.mbn" || goto :FAIL
+"%FB%" flash cpucp_ab "%IMG%\cpucp.elf" || goto :FAIL
+"%FB%" flash pdp_cdb_ab "%IMG%\pdp_cdb.elf" || goto :FAIL
+"%FB%" flash soccp_debug_ab "%IMG%\sdi.mbn" || goto :FAIL
+"%FB%" flash soccp_dcd_ab "%IMG%\dcd.mbn" || goto :FAIL
+"%FB%" flash pdp_ab "%IMG%\pdp.elf" || goto :FAIL
+"%FB%" flash xbl_sc_test_mode "%IMG%\xbl_sc_test_mode.bin" || goto :FAIL
+"%FB%" flash logfs "%IMG%\logfs_ufs_8mb.bin" || goto :FAIL
+"%FB%" flash storsec "%IMG%\storsec.mbn" || goto :FAIL
+"%FB%" flash toolsfv "%IMG%\tools.fv" || goto :FAIL
+"%FB%" flash xbl_ramdump_ab "%IMG%\XblRamdump.elf" || goto :FAIL
+"%FB%" flash imagefv_ab "%IMG%\imagefv.elf" || goto :FAIL
+"%FB%" flash pvmfw_ab "%IMG%\pvmfw.img" || goto :FAIL
+"%FB%" flash init_boot_ab "%IMG%\init_boot.img" || goto :FAIL
+"%FB%" flash vendor_boot_ab "%IMG%\vendor_boot.img" || goto :FAIL
+"%FB%" flash dtbo_ab "%IMG%\dtbo.img" || goto :FAIL
+"%FB%" flash vm-bootsys_ab "%IMG%\vm-bootsys.img" || goto :FAIL
+"%FB%" flash recovery_ab "%IMG%\recovery.img" || goto :FAIL
+"%FB%" flash boot_ab "%IMG%\boot.img" || goto :FAIL
+"%FB%" --disable-verity --disable-verification flash vbmeta_a "%IMG%\vbmeta.img" || goto :FAIL
+"%FB%" --disable-verity --disable-verification flash vbmeta_b "%IMG%\vbmeta.img" || goto :FAIL
+"%FB%" --disable-verity --disable-verification flash vbmeta_system_a "%IMG%\vbmeta_system.img" || goto :FAIL
+"%FB%" --disable-verity --disable-verification flash vbmeta_system_b "%IMG%\vbmeta_system.img" || goto :FAIL
+
+:FLASH_SUPER
 echo.
-echo ========================================================================================
-echo  Ë¢ÈëÍê³É£¡ÊÖ»úÕýÔÚÖØÆô½øÈë ColorOS 17£¬Ê×´Î¿ª»úÔ¼ 1-2 ·ÖÖÓ¡£
-echo  ÈçÐè»ØÍËÔ­³§ HyperOS 4£¬½øÈë Fastboot ÔËÐÐ 9-Ò»¼ü»Ø¹öÔ­³§HyperOS.bat ¼´¿É¡£
-echo ========================================================================================
+echo [4/6] ï¿½ï¿½ï¿½ï¿½Ë¢ï¿½ï¿½ MuneotOS V1.6.4 ÏµÍ³ï¿½ï¿½ï¿½ï¿½ super ï¿½ï¿½ï¿½ï¿½ [ï¿½ï¿½Ê±Ô¼ 1-2 ï¿½ï¿½ï¿½ï¿½]...
+"%FB%" flash super "%IMG%\super.img" || goto :FAIL
+
+echo.
+if /i "%WIPE_DATA%"=="Y" (
+    echo [5/6] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ï¿½ï¿½ï¿½ userdata ï¿½ï¿½ metadata ...
+    "%FB%" erase userdata || goto :FAIL
+    "%FB%" erase metadata || goto :FAIL
+) else (
+    echo [5/6] ï¿½ï¿½ï¿½ï¿½ Root ï¿½ï¿½ï¿½ï¿½Ä£Ê½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ý£ï¿½ï¿½ï¿½ï¿½ï¿½È«ï¿½ï¿½Ó¦ï¿½Ã¡ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Rootï¿½ï¿½
+)
+
+echo.
+echo [6/6] Ë¢ï¿½ï¿½È«ï¿½ï¿½ï¿½ï¿½É£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ MuneotOS V1.6.4 ...
+"%FB%" set_active a
+"%FB%" reboot
+echo.
+echo ====================================================================
+echo   Ë¢ï¿½ï¿½ï¿½É¹ï¿½ï¿½ï¿½ï¿½×´Î¿ï¿½ï¿½ï¿½Ô¼ï¿½ï¿½ 1-3 ï¿½ï¿½ï¿½Ó£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÄµÈ´ï¿½ï¿½ï¿½
+echo ====================================================================
 pause
 exit /b 0
+
+:FAIL
+echo.
+echo [ï¿½ï¿½ï¿½ï¿½] Ë¢ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð³ï¿½ï¿½ï¿½ï¿½ì³£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô¡ï¿½
+pause
+exit /b 1

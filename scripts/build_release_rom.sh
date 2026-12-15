@@ -101,7 +101,7 @@ done
 
 umount "$MNT"
 
-echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model=PLQ110 / market=OnePlus Ace 6 / V1.6.3 =="
+echo "== [2/6] Remove DSU-only skip_mount.cfg entries & set model=PLQ110 / market=OnePlus Ace 6 / V1.6.4 =="
 for cfg in "$STAGE/system_root/system/etc/init/config/skip_mount.cfg" \
            "$STAGE/system_root/system/etc/init/hw/skip_mount.cfg" \
            "$STAGE/system_root/etc/init/config/skip_mount.cfg"; do
@@ -140,7 +140,7 @@ for pf in prop_files:
     new_txt, n1 = pat_model.subn(r'\1=PLQ110', txt)
     new_txt, n4 = pat_mkt_cn.subn(r'\1=?? Ace 6', new_txt)
     new_txt, n4e = pat_mkt_en.subn(r'\1=OnePlus Ace 6', new_txt)
-    new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V1.6.3', new_txt)
+    new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V1.6.4', new_txt)
     n = n1 + n4 + n4e + n5
     if pf == roots[0] / "my_manifest/build.prop":
         ensure = [
@@ -148,8 +148,8 @@ for pf in prop_files:
             ("ro.vendor.oplus.market.name", "?? Ace 6"),
             ("ro.oplus.market.name", "?? Ace 6"),
             ("ro.vendor.oplus.market.enname", "OnePlus Ace 6"),
-            ("ro.build.display.id.show", "MuneotOS V1.6.3"),
-            ("ro.build.display.id", "MuneotOS V1.6.3"),
+            ("ro.build.display.id.show", "MuneotOS V1.6.4"),
+            ("ro.build.display.id", "MuneotOS V1.6.4"),
         ]
         for k, v in ensure:
             if not re.search(rf'^{re.escape(k)}=', new_txt, re.M):
@@ -670,6 +670,36 @@ done <<'FASTCHGCIL'
 (allow dsu_charger midasd (binder (transfer)))
 FASTCHGCIL
 
+# V1.6.4: Rootless WeChat Soter fingerprint payment (stock Xiaomi SoterService + scoped oplus-framework.jar)
+SOTER_APK="$REPO/configs/coolapk_fixes/soter/SoterService.apk"
+OPLUS_FW_JAR="$REPO/configs/coolapk_fixes/soter/oplus-framework.jar"
+test -s "$SOTER_APK" || die "Missing Xiaomi SoterService.apk: $SOTER_APK"
+test -s "$OPLUS_FW_JAR" || die "Missing patched oplus-framework.jar: $OPLUS_FW_JAR"
+
+SOTER_DIR="$STAGE/system_ext_root/app/SoterService"
+rm -rf "$SOTER_DIR/oat"
+mkdir -p "$SOTER_DIR"
+chown 0:0 "$SOTER_DIR"
+chmod 0755 "$SOTER_DIR"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$SOTER_DIR"
+cp -f "$SOTER_APK" "$SOTER_DIR/SoterService.apk"
+chown 0:0 "$SOTER_DIR/SoterService.apk"
+chmod 0644 "$SOTER_DIR/SoterService.apk"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$SOTER_DIR/SoterService.apk"
+echo "  Installed stock Xiaomi SoterService.apk into system_ext/app/SoterService (removed donor oat/)"
+
+FW_DIR="$STAGE/system_root/system/framework"
+rm -f "$FW_DIR/oplus-framework.jar.fsv_meta" \
+      "$FW_DIR/boot-oplus-framework.vdex" \
+      "$FW_DIR/boot-oplus-framework.vdex.fsv_meta" \
+      "$FW_DIR/arm/boot-oplus-framework."* \
+      "$FW_DIR/arm64/boot-oplus-framework."*
+cp -f "$OPLUS_FW_JAR" "$FW_DIR/oplus-framework.jar"
+chown 0:0 "$FW_DIR/oplus-framework.jar"
+chmod 0644 "$FW_DIR/oplus-framework.jar"
+setfattr -n security.selinux -v "u:object_r:system_file:s0" "$FW_DIR/oplus-framework.jar"
+echo "  Installed patched oplus-framework.jar & cleared stale boot-oplus-framework.* / .fsv_meta"
+
 echo "== [2.9/6] Prepare Face Unlock fix: repack odm_a (drop 5 miface) + vendor_a (inject 7 facehal) =="
 FACE_SRC="$REPO/configs/coolapk_fixes/facehal/ColorOS/vendor"
 test -s "$FACE_SRC/bin/hw/android.hardware.biometrics.face-service.facehal" || die "Missing facehal source in $FACE_SRC"
@@ -745,6 +775,18 @@ mount -t erofs -o ro,loop "$OUT_PARTS/vendor_a.img" "$CHK_MNT"
 got_face=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/bin/hw/android.hardware.biometrics.face-service.facehal" 2>/dev/null | tr -d '\0')
 echo "  xattr /vendor/bin/hw/facehal = $got_face"
 [ "$got_face" = "u:object_r:hal_allocator_default_exec:s0" ] || { umount "$CHK_MNT"; die "vendor_a facehal xattr mismatch: $got_face"; }
+umount "$CHK_MNT"
+mount -t erofs -o ro,loop "$OUT_PARTS/system_a.img" "$CHK_MNT"
+got_fw=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/system/framework/oplus-framework.jar" 2>/dev/null | tr -d '\0')
+[ "$got_fw" = "u:object_r:system_file:s0" ] || { umount "$CHK_MNT"; die "system_a oplus-framework.jar xattr mismatch: $got_fw"; }
+test ! -e "$CHK_MNT/system/framework/arm64/boot-oplus-framework.oat" || { umount "$CHK_MNT"; die "system_a still contains stale boot-oplus-framework.oat!"; }
+test ! -e "$CHK_MNT/system/framework/oplus-framework.jar.fsv_meta" || { umount "$CHK_MNT"; die "system_a still contains stale oplus-framework.jar.fsv_meta!"; }
+umount "$CHK_MNT"
+mount -t erofs -o ro,loop "$OUT_PARTS/system_ext_a.img" "$CHK_MNT"
+got_soter=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/app/SoterService/SoterService.apk" 2>/dev/null | tr -d '\0')
+[ "$got_soter" = "u:object_r:system_file:s0" ] || { umount "$CHK_MNT"; die "system_ext_a SoterService.apk xattr mismatch: $got_soter"; }
+test ! -e "$CHK_MNT/app/SoterService/oat" || { umount "$CHK_MNT"; die "system_ext_a SoterService still contains oat/!"; }
+cmp -s "$CHK_MNT/app/SoterService/SoterService.apk" "$SOTER_APK" || { umount "$CHK_MNT"; die "system_ext_a SoterService.apk bytes mismatch!"; }
 umount "$CHK_MNT"
 echo "EROFS SELINUX XATTR VERIFY OK!"
 
