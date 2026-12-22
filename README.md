@@ -130,8 +130,9 @@ python3 scripts/patch_oplus_services_aod_bypass.py
 
 ---
 
-## 上游致谢与参考
+## 致谢与上游参考
 
+- **技术支持（酷安）**：`@SakiA梦`、`@gxyyy`
 - **LineageOS 24.0 / Android 17 `warsaw` 设备树**（作者：[lrqtech](https://github.com/lrqtech)）：
   - [android_device_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_device_xiaomi_warsaw_lineage24)
   - [android_vendor_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_vendor_xiaomi_warsaw_lineage24)
