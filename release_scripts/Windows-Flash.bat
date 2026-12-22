@@ -1,79 +1,98 @@
 @echo off
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
-title MuneotOS V2.0.0 - Redmi K90 Ultra (warsaw) ï¿½ï¿½Ê½ï¿½ï¿½Ë¢ï¿½ï¿½ï¿½ï¿½
+title MuneotOS V2.0.0 - Redmi K90 Ultra (warsaw) ÕýÊ½°æË¢»ú¹¤¾ß
 
 set "FB=%~dp0bin\windows\fastboot.exe"
 set "ZSTD=%~dp0bin\windows\zstd.exe"
 set "IMG=%~dp0images"
+set "STAMP=%IMG%\.super_img.stamp"
+set "TMP_SUPER=%IMG%\super.img.tmp"
+set "SLOT_LOG=%TEMP%\muneot_slot_%RANDOM%.log"
 
 echo ====================================================================
-echo   MuneotOS V2.0.0  ^|  Redmi K90 Ultra (warsaw) ï¿½ï¿½Ê½ï¿½ï¿½Ë¢ï¿½ï¿½
+echo   MuneotOS V2.0.0  ^|  Redmi K90 Ultra (warsaw) ÕýÊ½°æÏßË¢¹¤¾ß
 echo ====================================================================
 echo.
-echo   [ï¿½ï¿½È«Ëµï¿½ï¿½]
-echo   - Ë¢ï¿½ï¿½Ç°ï¿½ï¿½È·ï¿½ï¿½ï¿½Ñ½ï¿½ï¿½ï¿½ Bootloaderï¿½ï¿½ï¿½ï¿½ï¿½Úµï¿½ï¿½Ô°ï¿½×°ï¿½ï¿½ Fastboot ï¿½ï¿½ï¿½ï¿½
-echo   - ï¿½×´ï¿½Ë¢ï¿½ë½¨ï¿½ï¿½ï¿½ï¿½Ë«ï¿½ï¿½ [1-ï¿½ï¿½ï¿½ï¿½Ô­ï¿½ï¿½ï¿½Ø¼ï¿½ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½æ±¾ï¿½ï¿½ï¿½Ö¿â±¸ï¿½ï¿½
-echo   - ï¿½ï¿½ï¿½Å±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ persist / modemst / fsg / fsc / devinfo / frp
+echo   [°²È«ËµÃ÷]
+echo   - Ë¢»úÇ°ÇëÈ·ÈÏÒÑ½âËø Bootloader£¬²¢ÔÚµçÄÔ°²×°ºÃ Fastboot Çý¶¯¡£
+echo   - Ê×´ÎË¢Èë½¨ÒéÏÈË«»÷ [1-±¸·ÝÔ­³§¹Ø¼ü·ÖÇø(ADB-Root).bat] Áô´æ±¸·Ý¡£
+echo   - ±¾½Å±¾ÑÏ½û´¥Åö persist / modemst / fsg / fsc / devinfo / frp¡£
+echo   - ×¢Òâ: [Y] Ä£Ê½»áÍ¬Ê±Ë¢ÈëË«²ÛÎ» recovery_ab (¿¨Ë¢°ü²»»á¸²¸Ç REC)¡£
 echo.
-echo   ï¿½ï¿½Ñ¡ï¿½ï¿½Ë¢ï¿½ï¿½Ä£Ê½:
-echo     [Y] ï¿½×´ï¿½È«ï¿½Â°ï¿½×° [ï¿½Æ¼ï¿½: Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½×²ï¿½ + ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ï¿½ï¿½ï¿½]
-echo     [N] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ [ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ + ï¿½ï¿½ Root: ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÏµÍ³, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ boot/init_boot]
+echo   ÇëÑ¡ÔñË¢»úÄ£Ê½:
+echo     [Y] Ê×´ÎÈ«ÐÂ°²×° (Í¨Ë¢¹Ù·½ OS4.0.8.0 µ×°ü + Ë¢ recovery_ab + Çå³ýÊý¾Ý)
+echo     [N] ±£ÁôÊý¾ÝÉý¼¶ (±£Êý¾Ý + ±£ A ²Û Root: ½öË¢ super, ²»¶¯ boot/init_boot/recovery)
 echo.
-set /p "WIPE_DATA=ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Y ï¿½ï¿½ N ï¿½ó°´»Ø³ï¿½: "
+set /p "WIPE_DATA=ÇëÊäÈë Y »ò N ºó°´»Ø³µ: "
 if /i "%WIPE_DATA%"=="Y" goto :MODE_OK
 if /i "%WIPE_DATA%"=="N" goto :MODE_OK
-echo [ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð§ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Y ï¿½ï¿½ Nï¿½ï¿½
+echo [´íÎó] ÊäÈëÎÞÐ§£¬ÇëÊäÈë Y »ò N¡£
 pause
 exit /b 1
 
 :MODE_OK
 echo.
-echo [1/6] ï¿½ï¿½ï¿½ Fastboot ï¿½è±¸...
+echo [1/6] ¼ì²â Fastboot Éè±¸...
 "%FB%" getvar product 2>&1 | findstr /i "warsaw" >nul
 if errorlevel 1 (
-    echo [ï¿½ï¿½ï¿½ï¿½] Î´ï¿½ï¿½âµ½ Redmi K90 Ultra ï¿½è±¸ï¿½ï¿½ï¿½ë½«ï¿½Ö»ï¿½ï¿½ï¿½ï¿½ï¿½ Fastboot Ä£Ê½ï¿½ï¿½ï¿½ï¿½ï¿½Ô£ï¿½
+    echo [´íÎó] Î´¼ì²âµ½ Redmi K90 Ultra Éè±¸£¬Çë½«ÊÖ»ú½øÈë Fastboot Ä£Ê½ºóÖØÊÔ£¡
     pause
     exit /b 1
 )
 "%FB%" getvar unlocked 2>&1 | findstr /i "yes" >nul
 if errorlevel 1 (
-    echo [ï¿½ï¿½ï¿½ï¿½] ï¿½ï¿½âµ½ Bootloader Î´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Þ·ï¿½Ë¢ï¿½ë£¡
+    echo [´íÎó] ¼ì²âµ½ Bootloader Î´½âËø£¬ÎÞ·¨Ë¢Èë£¡
     pause
     exit /b 1
 )
-echo   ï¿½è±¸Ð£ï¿½ï¿½Í¨ï¿½ï¿½: Redmi K90 Ultra [warsaw] / BL ï¿½Ñ½ï¿½ï¿½ï¿½
+echo   Éè±¸Ð£ÑéÍ¨¹ý: Redmi K90 Ultra [warsaw] / BL ÒÑ½âËø
 
 echo.
-echo [2/6] ×¼ï¿½ï¿½ super.img ï¿½ï¿½ï¿½ï¿½...
-if not exist "%IMG%\super.img" (
-    if not exist "%IMG%\super.img.zst" (
-        echo [ï¿½ï¿½ï¿½ï¿½] È±ï¿½ï¿½ images\super.img.zst ï¿½Ä¼ï¿½ï¿½ï¿½
+echo [2/6] ×¼±¸ super.img ¾µÏñ...
+if not exist "%IMG%\super.img.zst" (
+    if not exist "%IMG%\super.img" (
+        echo [´íÎó] È±ÉÙ images\super.img.zst »ò images\super.img ÎÄ¼þ£¡
         pause
         exit /b 1
     )
-    echo   ï¿½ï¿½ï¿½Ú½ï¿½Ñ¹ super.img.zstï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÄµÈ´ï¿½Ô¼ 30-60 ï¿½ï¿½...
-    "%ZSTD%" -d -f "%IMG%\super.img.zst" -o "%IMG%\super.img"
-    if errorlevel 1 (
-        echo [ï¿½ï¿½ï¿½ï¿½] super.img.zst ï¿½ï¿½Ñ¹Ê§ï¿½Ü£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê£ï¿½ï¿½Õ¼ï¿½ï¿½Ç·ï¿½ï¿½ï¿½ï¿½ 12 GBï¿½ï¿½
-        pause
-        exit /b 1
-    )
-) else (
-    echo   ï¿½ï¿½âµ½ï¿½Ñ½ï¿½Ñ¹ï¿½ï¿½ images\super.imgï¿½ï¿½Ö±ï¿½ï¿½Ê¹ï¿½Ã¡ï¿½
+    echo   ¼ì²âµ½ images\super.img£¨ÎÞ zst Ñ¹Ëõ°ü£©£¬Ö±½ÓÊ¹ÓÃ¡£
+    goto :SUPER_READY
 )
+set "CUR_ZST="
+for %%F in ("%IMG%\super.img.zst") do set "CUR_ZST=%%~zF_%%~tF"
+set "CUR_RAW="
+if exist "%IMG%\super.img" for %%F in ("%IMG%\super.img") do set "CUR_RAW=%%~zF"
+set "CUR_STAMP=!CUR_ZST!_!CUR_RAW!"
+set "OLD_STAMP="
+if exist "%STAMP%" set /p "OLD_STAMP="<"%STAMP%"
+if exist "%IMG%\super.img" if not "!CUR_RAW!"=="" if "!OLD_STAMP!"=="!CUR_STAMP!" (
+    echo   ¼ì²âµ½Óëµ±Ç° super.img.zst Æ¥ÅäµÄÒÑ½âÑ¹ super.img£¬Ìø¹ýÖØ¸´½âÑ¹¡£
+    goto :SUPER_READY
+)
+echo   ÕýÔÚ½âÑ¹ super.img.zst µ½ÁÙÊ±ÎÄ¼þ£¬ÇëÄÍÐÄµÈ´ýÔ¼ 30-60 Ãë...
+if exist "%TMP_SUPER%" del /f /q "%TMP_SUPER%" >nul 2>&1
+"%ZSTD%" -d -f "%IMG%\super.img.zst" -o "%TMP_SUPER%"
+if errorlevel 1 (
+    if exist "%TMP_SUPER%" del /f /q "%TMP_SUPER%" >nul 2>&1
+    echo [´íÎó] super.img.zst ½âÑ¹Ê§°Ü£¬Çë¼ì²é´ÅÅÌÊ£Óà¿Õ¼äÊÇ·ñ´óÓÚ 12 GB£¡
+    pause
+    exit /b 1
+)
+move /y "%TMP_SUPER%" "%IMG%\super.img" >nul || goto :FAIL
+for %%F in ("%IMG%\super.img") do set "CUR_RAW=%%~zF"
+>"%STAMP%" echo !CUR_ZST!_!CUR_RAW!
 
+:SUPER_READY
 echo.
-echo [3/6] ï¿½Ð»ï¿½ï¿½ï¿½ A ï¿½ï¿½Î»ï¿½ï¿½×¼ï¿½ï¿½ï¿½×²ï¿½ï¿½ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½...
-"%FB%" set_active a
-
+echo [3/6] ×¼±¸µ×²ãÓëÐ£Ñé·ÖÇø...
 if /i "%WIPE_DATA%"=="Y" goto :FLASH_FULL_FW
 
-echo   [ï¿½ï¿½ï¿½ï¿½ Root ï¿½ï¿½ï¿½ï¿½Ä£Ê½] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ boot / init_boot / vbmetaï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ super ÏµÍ³ï¿½ï¿½ï¿½ï¿½...
+echo   [±£ÁôÊý¾Ý/Root Ä£Ê½] ²»Ë¢Ð´ boot / init_boot / vbmeta / recovery£¬½ö¸üÐÂ super ÏµÍ³·ÖÇø...
 goto :FLASH_SUPER
 
 :FLASH_FULL_FW
-echo   [ï¿½×´ï¿½Í¨Ë¢Ä£Ê½] ï¿½ï¿½ï¿½ï¿½Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½ï¿½ï¿½ï¿½ï¿½×²ï¿½Ì¼ï¿½...
+echo   [Ê×´ÎÈ«ÐÂ°²×°] ÕýÔÚÍ¨Ë¢¹Ù·½ OS4.0.8.0 È«Ì×µ×²ãÓë recovery_ab...
 "%FB%" flash abl_ab "%IMG%\abl.elf" || goto :FAIL
 "%FB%" flash xbl_ab "%IMG%\xbl_s.melf" || goto :FAIL
 "%FB%" flash xbl_config_ab "%IMG%\xbl_config.elf" || goto :FAIL
@@ -102,10 +121,6 @@ echo   [ï¿½×´ï¿½Í¨Ë¢Ä£Ê½] ï¿½ï¿½ï¿½ï¿½Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½ï¿½ï¿½ï¿½ï
 "%FB%" flash soccp_debug_ab "%IMG%\sdi.mbn" || goto :FAIL
 "%FB%" flash soccp_dcd_ab "%IMG%\dcd.mbn" || goto :FAIL
 "%FB%" flash pdp_ab "%IMG%\pdp.elf" || goto :FAIL
-"%FB%" flash xbl_sc_test_mode "%IMG%\xbl_sc_test_mode.bin" || goto :FAIL
-"%FB%" flash logfs "%IMG%\logfs_ufs_8mb.bin" || goto :FAIL
-"%FB%" flash storsec "%IMG%\storsec.mbn" || goto :FAIL
-"%FB%" flash toolsfv "%IMG%\tools.fv" || goto :FAIL
 "%FB%" flash xbl_ramdump_ab "%IMG%\XblRamdump.elf" || goto :FAIL
 "%FB%" flash imagefv_ab "%IMG%\imagefv.elf" || goto :FAIL
 "%FB%" flash pvmfw_ab "%IMG%\pvmfw.img" || goto :FAIL
@@ -122,31 +137,49 @@ echo   [ï¿½×´ï¿½Í¨Ë¢Ä£Ê½] ï¿½ï¿½ï¿½ï¿½Í¨Ë¢ï¿½ï¿½ï¿½Ù·ï¿½ OS4.0.8.0 ï¿½ï¿½ï¿½ï¿½ï
 
 :FLASH_SUPER
 echo.
-echo [4/6] ï¿½ï¿½ï¿½ï¿½Ë¢ï¿½ï¿½ MuneotOS V2.0.0 ÏµÍ³ï¿½ï¿½ï¿½ï¿½ super ï¿½ï¿½ï¿½ï¿½ [ï¿½ï¿½Ê±Ô¼ 1-2 ï¿½ï¿½ï¿½ï¿½]...
+echo [4/6] ÕýÔÚË¢Èë MuneotOS V2.0.0 ÏµÍ³¾µÏñ super ·ÖÇø (ºÄÊ±Ô¼ 1-5 ·ÖÖÓ)...
 "%FB%" flash super "%IMG%\super.img" || goto :FAIL
 
 echo.
 if /i "%WIPE_DATA%"=="Y" (
-    echo [5/6] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ï¿½ï¿½ï¿½ userdata ï¿½ï¿½ metadata ...
+    echo [5/6] ÕýÔÚÇå³ýÓÃ»§Êý¾Ý userdata Óë metadata ...
     "%FB%" erase userdata || goto :FAIL
     "%FB%" erase metadata || goto :FAIL
 ) else (
-    echo [5/6] ï¿½ï¿½ï¿½ï¿½ Root ï¿½ï¿½ï¿½ï¿½Ä£Ê½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ý£ï¿½ï¿½ï¿½ï¿½ï¿½È«ï¿½ï¿½Ó¦ï¿½Ã¡ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Rootï¿½ï¿½
+    echo [5/6] ±£ÁôÊý¾Ý/Root Ä£Ê½£º²»Çå³ýÊý¾Ý£¬ÍêÕû±£ÁôÓ¦ÓÃÓë A ²ÛÏÖÓÐ Root¡£
 )
 
 echo.
-echo [6/6] Ë¢ï¿½ï¿½È«ï¿½ï¿½ï¿½ï¿½É£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ MuneotOS V2.0.0 ...
-"%FB%" set_active a
-"%FB%" reboot
+echo [6/6] Ë¢»úÈ«²¿Íê³É£¬ÇÐ»»²¢ÑÏ¸ñÐ£Ñé»î¶¯²ÛÎ» A ºóÖØÆô MuneotOS V2.0.0 ...
+"%FB%" set_active a || goto :FAIL
+"%FB%" getvar current-slot > "%SLOT_LOG%" 2>&1
+if errorlevel 1 (
+    type "%SLOT_LOG%"
+    del /f /q "%SLOT_LOG%" >nul 2>&1
+    echo [¾¯¸æ] getvar current-slot Ê§°Ü£¬ÇëÊÖ¶¯È·ÈÏ²ÛÎ»ºóÔÙÖØÆô£¡
+    pause
+    exit /b 1
+)
+findstr /I /X /C:"current-slot: a" "%SLOT_LOG%" >nul
+if errorlevel 1 (
+    type "%SLOT_LOG%"
+    del /f /q "%SLOT_LOG%" >nul 2>&1
+    echo [¾¯¸æ] »Ø¶Á²ÛÎ»²»ÊÇ current-slot: a£¬ÒÑÖÐÖ¹×Ô¶¯ÖØÆô£¡
+    pause
+    exit /b 1
+)
+del /f /q "%SLOT_LOG%" >nul 2>&1
+"%FB%" reboot || goto :FAIL
 echo.
 echo ====================================================================
-echo   Ë¢ï¿½ï¿½ï¿½É¹ï¿½ï¿½ï¿½ï¿½×´Î¿ï¿½ï¿½ï¿½Ô¼ï¿½ï¿½ 1-3 ï¿½ï¿½ï¿½Ó£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÄµÈ´ï¿½ï¿½ï¿½
+echo   Ë¢»ú³É¹¦£¡Ê×´Î¿ª»úÔ¼Ðè 1-3 ·ÖÖÓ£¬ÇëÄÍÐÄµÈ´ý¡£
 echo ====================================================================
 pause
 exit /b 0
 
 :FAIL
+if exist "%SLOT_LOG%" del /f /q "%SLOT_LOG%" >nul 2>&1
 echo.
-echo [ï¿½ï¿½ï¿½ï¿½] Ë¢ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð³ï¿½ï¿½ï¿½ï¿½ì³£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô¡ï¿½
+echo [´íÎó] Ë¢»ú¹ý³ÌÖÐ³öÏÖÒì³££¬ÒÑÖÐÖ¹£¡Çë¼ì²éÁ¬½ÓÓëÉÏ·½±¨´íºóÖØÊÔ¡£
 pause
 exit /b 1

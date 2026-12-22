@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<oplus-config>
+    <oplus-feature name="oplus.misc.fan.support"/>
+    <oplus-feature name="oplus.misc.fan.extra_v2.support"/>
+</oplus-config>

@@ -1,0 +1,29 @@
+# Secrets & signing keys
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+*.idsig
+
+# Build logs, caches & generated artifacts
+*.log
+*.tmp
+__pycache__/
+*.pyc
+app/**/build/
+configs/coolapk_fixes/nfc_emu/app/build/
+configs/coolapk_fixes/nfc_emu/app/assets/
+
+# Proprietary / large prebuilt binaries & archives
+*.apk
+configs/coolapk_fixes/apps/
+configs/coolapk_fixes/ltw/*.jar
+configs/coolapk_fixes/soter/*.jar
+configs/coolapk_fixes/facehal/ColorOS/
+configs/ksu_modules/
+docs/*.zip
+*.img
+*.img.zst
+*.tgz

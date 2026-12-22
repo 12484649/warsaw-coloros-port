@@ -1,0 +1,16 @@
+{
+  "_instructions": "所有字段需替换为目标机型同一官方原厂版本的值；这是严格 JSON，说明使用元数据字段承载。不要填写设备唯一标识或账户信息。CLI 使用下列五个字段，元数据不传入。",
+  "manufacturer": "YOUR_STOCK_MANUFACTURER",
+  "model": "YOUR_MODEL_CODE",
+  "release": "YOUR_STOCK_RELEASE",
+  "incremental": "YOUR_STOCK_INCREMENTAL",
+  "display": "YOUR_STOCK_DISPLAY_ID",
+  "_stock_property_sources": {
+    "manufacturer": "ro.product.manufacturer -> Build.MANUFACTURER",
+    "model": "ro.product.model -> Build.MODEL",
+    "release": "ro.build.version.release -> Build.VERSION.RELEASE",
+    "incremental": "ro.build.version.incremental -> Build.VERSION.INCREMENTAL",
+    "display": "ro.build.display.id -> Build.DISPLAY"
+  },
+  "_lookup": "离线读取目标官方包各分区 build.prop；如存在 ro.product.product.*、ro.product.vendor.* 等覆盖值，按原厂 ro.product.property_source_order 核实最终生效值。不要混用供体版本，不改变 SDK_INT。"
+}

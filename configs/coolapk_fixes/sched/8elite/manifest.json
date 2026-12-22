@@ -1,0 +1,21 @@
+{
+  "version": "LOVE_HP-V2.0-Stable⚡",
+  "versionCode": 20261211,
+  "author": "LOVE_HP",
+  "projectUrl": "http://vtools.omarea.com/",
+  "features": {
+    "strict": true,
+    "pedestal": false,
+    "reboot": false,
+    "fas": true,
+    "limiter": false
+  },
+  "files": [
+    "_apps.json",
+    "_camera.json",
+    "_games.json",
+    "powercfg.sh",
+    "profile.json"
+  ],
+  "target": "SCENE N1"
+}

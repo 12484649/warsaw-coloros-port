@@ -1,0 +1,350 @@
+diff --git a/crates/skyward-crypto/src/keymint.rs b/crates/skyward-crypto/src/keymint.rs
+index 95d6d7f..4d53207 100644
+--- a/crates/skyward-crypto/src/keymint.rs
++++ b/crates/skyward-crypto/src/keymint.rs
+@@ -221,7 +221,7 @@ impl<'a> KeyMint<'a> {
+                 // now; the one on disk is left as it is, so nothing of the
+                 // phone's own is changed by reading it here.
+                 let renewed = self
+-                    .upgrade(key_blob, |call| Self::gcm_params(call, app_id, nonce))
++                    .upgrade(key_blob, |call| Self::upgrade_params(call, app_id))
+                     .context("renew the key for the firmware running now")?;
+                 self.begin(&renewed, app_id, nonce, note)?
+             }
+@@ -241,6 +241,15 @@ impl<'a> KeyMint<'a> {
+     /// with, and a binding to nothing named is not the same to it as none
+     /// named at all, so naming an empty one leaves it unable to unwrap a
+     /// key that was made bound to nothing.
++    fn upgrade_params(call: &mut Parcel, app_id: &[u8]) {
++        if app_id.is_empty() {
++            call.i32(0);
++        } else {
++            call.i32(1);
++            parameter(call, TAG_APPLICATION_ID, Value::Blob(app_id));
++        }
++    }
++
+     fn gcm_params(call: &mut Parcel, app_id: &[u8], nonce: &[u8]) {
+         call.i32(if app_id.is_empty() { 5 } else { 6 });
+         parameter(call, TAG_BLOCK_MODE, Value::Enum(VALUE_BLOCK_MODE, BLOCK_MODE_GCM));
+diff --git a/crates/skyward-info/src/lib.rs b/crates/skyward-info/src/lib.rs
+index d6ef6a7..6991b18 100644
+--- a/crates/skyward-info/src/lib.rs
++++ b/crates/skyward-info/src/lib.rs
+@@ -452,6 +452,13 @@ pub fn installed_props(slot: Slot) -> Result<HashMap<String, String>> {
+                 .with_context(|| format!("read {}", path.display()))?;
+         }
+     }
++    if let Some(sys_m) = parts.iter().find(|m| base(m) == "system") {
++        let mm = sys_m.mount_point.join("my_manifest/build.prop");
++        if mm.is_file() {
++            rsproperties::load_properties_from_file(&mm, None, "u:r:init:s0", &mut props)
++                .with_context(|| format!("read {}", mm.display()))?;
++        }
++    }
+     Ok(props)
+ }
+ 
+diff --git a/crates/skyward-ui/src/app/draw.rs b/crates/skyward-ui/src/app/draw.rs
+index 7536add..ca8ccc7 100644
+--- a/crates/skyward-ui/src/app/draw.rs
++++ b/crates/skyward-ui/src/app/draw.rs
+@@ -385,12 +385,19 @@ impl App {
+         if let (Some(press), None) = (self.row_press.filter(|p| now >= p.rise), &self.row_art) {
+             let page = &self.frame.as_ref().expect("rendered above").canvas;
+             let (x, y, rw, rh) = row_part(press.rect, page);
+-            let pressed = t.pressed();
+-            let band = Band { rows: (y, y + rh), cols: (x, x + rw) };
+-            let cx = Ctx { t: &pressed, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
+-            let down = pages::render(screen, &cx).canvas;
+-            assert_eq!((down.w, down.h), (page.w, page.h), "a page held down is laid out as it was");
+-            self.row_art = Some((page.crop(x, y, rw, rh), down.crop(x, y, rw, rh)));
++            if rw == 0 || rh == 0 {
++                self.row_press = None;
++            } else {
++                let pressed = t.pressed();
++                let band = Band { rows: (y, y + rh), cols: (x, x + rw) };
++                let cx = Ctx { t: &pressed, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++                let down = pages::render(screen, &cx).canvas;
++                if (down.w, down.h) != (page.w, page.h) {
++                    self.row_press = None;
++                } else {
++                    self.row_art = Some((page.crop(x, y, rw, rh), down.crop(x, y, rw, rh)));
++                }
++            }
+         }
+         let view = View {
+             scroll,
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 35ca597..4b6cb5d 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -1237,9 +1237,15 @@ fn row_wide(t: &Theme, r: Rect) -> bool {
+ /// The whole pixels of the page's `canvas` a held row's `rect` covers:
+ /// left, top, width and height.
+ fn row_part(r: Rect, canvas: &Canvas) -> (u32, u32, u32, u32) {
+-    let (x0, y0) = (r.x.floor().max(0.0) as u32, r.y.floor().max(0.0) as u32);
+-    let (x1, y1) = (((r.x + r.w).ceil() as u32).min(canvas.w), ((r.y + r.h).ceil() as u32).min(canvas.h));
+-    (x0, y0, x1 - x0, y1 - y0)
++    let (x0, y0) = (
++        (r.x.floor().max(0.0) as u32).min(canvas.w),
++        (r.y.floor().max(0.0) as u32).min(canvas.h),
++    );
++    let (x1, y1) = (
++        ((r.x + r.w).ceil().max(0.0) as u32).min(canvas.w),
++        ((r.y + r.h).ceil().max(0.0) as u32).min(canvas.h),
++    );
++    (x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
+ }
+ 
+ /// The keyboard at the foot of a typing page's `frame`, and where it rests.
+@@ -1906,6 +1912,7 @@ impl App {
+         self.stale.clear();
+         self.spots = None;
+         self.knob = None;
++        self.row_press = None;
+         self.row_art = None;
+         self.shown = None;
+         self.layer = None;
+diff --git a/crates/skyward-ui/src/app/split.rs b/crates/skyward-ui/src/app/split.rs
+index d3c4f54..cde8f42 100644
+--- a/crates/skyward-ui/src/app/split.rs
++++ b/crates/skyward-ui/src/app/split.rs
+@@ -140,6 +140,7 @@ impl Split {
+     pub(super) fn invalidate_frame(&mut self) {
+         self.frame = None;
+         self.spots = None;
++        self.row_press = None;
+         self.row_art = None;
+     }
+ 
+@@ -326,12 +327,19 @@ impl App {
+         if let (Some(press), None) = (sp.row_press.filter(|p| now >= p.rise), &sp.row_art) {
+             let page = &sp.frame.as_ref().expect("rendered above").canvas;
+             let (x, y, rw, rh) = row_part(press.rect, page);
+-            let pressed = t.pressed();
+-            let band = Band { rows: (y, y + rh), cols: (x, x + rw) };
+-            let cx = Ctx { t: &pressed, f, info, state, term, band: Some(band) };
+-            let down = pages::home_with_active(&cx, desired_active).canvas;
+-            assert_eq!((down.w, down.h), (page.w, page.h), "a sidebar row held down lays out identically");
+-            sp.row_art = Some((page.crop(x, y, rw, rh), down.crop(x, y, rw, rh)));
++            if rw == 0 || rh == 0 {
++                sp.row_press = None;
++            } else {
++                let pressed = t.pressed();
++                let band = Band { rows: (y, y + rh), cols: (x, x + rw) };
++                let cx = Ctx { t: &pressed, f, info, state, term, band: Some(band) };
++                let down = pages::home_with_active(&cx, desired_active).canvas;
++                if (down.w, down.h) != (page.w, page.h) {
++                    sp.row_press = None;
++                } else {
++                    sp.row_art = Some((page.crop(x, y, rw, rh), down.crop(x, y, rw, rh)));
++                }
++            }
+         }
+ 
+         let bar_level = sp.bar.level(now);
+diff --git a/crates/skyward/src/input.rs b/crates/skyward/src/input.rs
+index 879ca71..fa3ba61 100644
+--- a/crates/skyward/src/input.rs
++++ b/crates/skyward/src/input.rs
+@@ -225,6 +225,11 @@ impl Inputs {
+             if direct && mt && self.panel.is_none() {
+                 self.wakeful.add(dev.as_raw_fd())?;
+                 self.panel = Some(Panel::new(path, dev)?);
++                if !self.touch_writes.is_empty() {
++                    // Let touch drivers that reset asynchronously on display resume
++                    // (e.g. Goodix's ~115 ms resume worker) finish before sending writes.
++                    std::thread::sleep(std::time::Duration::from_millis(500));
++                }
+                 for w in &self.touch_writes {
+                     fs::write(&w.path, &w.value).with_context(|| format!("write {} to {}", w.value, w.path))?;
+                     skyward_sys::kmsg(&format!("wrote {} to {} for the touchscreen", w.value, w.path))?;
+@@ -262,6 +267,24 @@ impl Inputs {
+         self.panel.is_some()
+     }
+ 
++    /// Whether the device config specifies sysfs writes for the touchscreen.
++    pub fn has_touch_writes(&self) -> bool {
++        !self.touch_writes.is_empty()
++    }
++
++    /// Re-apply configured touchscreen writes after the panel wakes from
++    /// sleep, for controllers (e.g. Goodix) that reset to raw-frame mode on resume.
++    pub fn reapply_touch_writes(&self) -> Result<()> {
++        if self.panel.is_none() {
++            return Ok(());
++        }
++        for w in &self.touch_writes {
++            fs::write(&w.path, &w.value).with_context(|| format!("re-write {} to {}", w.value, w.path))?;
++            skyward_sys::kmsg(&format!("re-wrote {} to {} for the touchscreen after wake", w.value, w.path))?;
++        }
++        Ok(())
++    }
++
+     /// Readable while a device has something queued, or /dev/input changed.
+     pub fn fd(&self) -> RawFd {
+         self.wakeful.fd()
+diff --git a/crates/skyward/src/main.rs b/crates/skyward/src/main.rs
+index ac8f652..eb245a3 100644
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -772,7 +772,45 @@ fn adopt_installed_version(props: &std::collections::HashMap<String, String>) ->
+ /// goes on stays in misc until the work is done; any other is cleared at
+ /// once, so that any reboot from here boots the system. Failures go to the
+ /// kernel log and still end the process, which init then starts again.
++fn install_panic_hook() {
++    std::panic::set_hook(Box::new(|info| {
++        use std::io::Write;
++        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
++            *s
++        } else if let Some(s) = info.payload().downcast_ref::<String>() {
++            s.as_str()
++        } else {
++            "non-string panic payload"
++        };
++        let loc = match info.location() {
++            Some(l) => format!("{}:{}:{}", l.file(), l.line(), l.column()),
++            None => "unknown location".to_string(),
++        };
++        let line = format!("panic at {loc}: {payload}");
++        let _ = writeln!(std::io::stderr(), "skyward: {line}");
++        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open("/dev/kmsg") {
++            let clean = line.replace(['\r', '\n'], " ");
++            let mut kline = String::with_capacity(clean.len().min(900));
++            for ch in clean.chars() {
++                if kline.len() + ch.len_utf8() > 900 {
++                    break;
++                }
++                kline.push(ch);
++            }
++            let _ = writeln!(f, "<3>skyward: {kline}");
++        }
++        if let Ok(mut f) = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(skyward_sys::LOG)
++        {
++            let _ = writeln!(f, "[PANIC] {line}");
++        }
++    }));
++}
++
+ fn recovery() -> Result<()> {
++    install_panic_hook();
+     use std::os::unix::fs::PermissionsExt;
+     let run = || -> Result<()> {
+         // Open to the programs the recovery runs as other users, the
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+index de19627..fe90cb2 100644
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -1315,6 +1315,10 @@ struct Pages<'a> {
+     blanked: bool,
+     /// When the panel gone dark began to rest.
+     rested_at: Option<Instant>,
++    /// Whether the panel was rested or turned off since it was last lit.
++    panel_slept: bool,
++    /// When to re-apply touchscreen writes after waking from sleep.
++    touch_reapply_at: Option<Instant>,
+     /// Started for fastboot, the port goes to the phone's own fastbootd. The
+     /// page says whether it came up and how far a computer has the port;
+     /// why it did not come up goes to the kernel log and on screen.
+@@ -1620,6 +1624,8 @@ impl<'a> Pages<'a> {
+             asked: None,
+             blanked: false,
+             rested_at: None,
++            panel_slept: false,
++            touch_reapply_at: None,
+             fastboot,
+             port_at,
+             transfer,
+@@ -1953,6 +1959,7 @@ impl<'a> Pages<'a> {
+     /// lit, and whether a frame was shown.
+     fn show(&mut self, now: u64) -> Result<(bool, bool)> {
+         let panel = self.app.panel(now);
++        let waking = panel.is_some() && (self.panel_slept || !self.surface.is_on());
+         let mut shown = false;
+         if panel.is_some() {
+             // A display turned off comes on again with a frame drawn for it.
+@@ -1990,16 +1997,32 @@ impl<'a> Pages<'a> {
+             // refresh.
+             self.surface.speed_up()?;
+             self.rested_at = None;
++            if waking {
++                self.panel_slept = false;
++                if self.inputs.has_touch_writes() {
++                    self.touch_reapply_at = Some(Instant::now() + Duration::from_millis(300));
++                }
++            }
++            if self.touch_reapply_at.is_some_and(|at| Instant::now() >= at) {
++                self.touch_reapply_at = None;
++                if let Err(e) = self.inputs.reapply_touch_writes() {
++                    let _ = skyward_sys::kmsg(&format!("reapply touchscreen writes failed: {e:#}"));
++                }
++            }
+         } else if self.surface.is_on() {
+             // With the backlight off, the panel rests, and the touch
+             // controller following it stops drawing power.
+             self.surface.rest()?;
+             self.rested_at = Some(Instant::now());
++            self.panel_slept = true;
++            self.touch_reapply_at = None;
+         } else if self.rested_at.is_some_and(|at| at.elapsed() >= REST) {
+             // Rested long enough, the display goes off: the panel and the
+             // display processor feeding it stop drawing power.
+             self.surface.turn_off()?;
+             self.rested_at = None;
++            self.panel_slept = true;
++            self.touch_reapply_at = None;
+         }
+         Ok((panel.is_some(), shown))
+     }
+@@ -2018,7 +2041,8 @@ impl<'a> Pages<'a> {
+         let until_due = self.app.deadline(now).map(|d| d.saturating_sub(now) as i32);
+         // A resting panel turns off once its rest is over.
+         let rest_left = self.rested_at.map(|at| REST.saturating_sub(at.elapsed()).as_millis() as i32);
+-        let timeout = if ahead { 0 } else { until_due.into_iter().chain(rest_left).min().map_or(1000, |t| t.clamp(floor, 1000)) };
++        let touch_left = self.touch_reapply_at.map(|at| at.saturating_duration_since(Instant::now()).as_millis() as i32);
++        let timeout = if ahead { 0 } else { until_due.into_iter().chain(rest_left).chain(touch_left).min().map_or(1000, |t| t.clamp(floor, 1000)) };
+         sleeper.allow(self.may_sleep()?);
+         let mut fds = vec![self.inputs.fd(), uevents.fd(), sleeper.fd()];
+         if let Some(i) = &self.installer {
+diff --git a/devices/warsaw.toml b/devices/warsaw.toml
+index eaf9afc..a9e445c 100644
+--- a/devices/warsaw.toml
++++ b/devices/warsaw.toml
+@@ -28,6 +28,11 @@ load = ["goodix_core"]
+ [touch]
+ writes = [{ path = "/sys/class/touch/touch_dev/enable_touch_raw", value = "0" }]
+ 
++# Mount persist at /mnt/vendor/persist so qseecomd's DrmLibFs listener stops
++# retrying on boot (and wlan_mac.bin can be read when present).
++[partitions]
++mounted = ["persist"]
++
+ # What the phone's own init runs once the system has finished starting, as
+ # kernel-post-boot in /vendor/etc/init/hw/init.qti.kernel.rc. The kernel
+ # starts the CPU clusters on the performance governor, which holds them at
+@@ -59,7 +64,7 @@ modules = ["rfkill", "qca_cld3_kiwi_v2"]
+ writes = [{ path = "/sys/kernel/cnss/fs_ready", value = "1" }]
+ firmware = [
+     { name = "wlan/qca_cld/kiwi_v2/WCNSS_qcom_cfg.ini", path = "/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini" },
+-    { name = "wlan/qca_cld/kiwi_v2/wlan_mac.bin", partition = "persist", path = "wlan/wlan_mac.bin" },
++    { name = "wlan/qca_cld/kiwi_v2/wlan_mac.bin", path = "/mnt/vendor/persist/wlan/wlan_mac.bin", optional = true },
+ ]
+ interface = "wlan0"
+ supplicant = "/vendor/bin/hw/wpa_supplicant"
+@@ -75,9 +80,9 @@ server = "https://update.miui.com/updates/miotaV3.php"
+ # OS3.0.309.0, whose full update package on the phone maker's own download
+ # server holds the recovery partition the recovery is built on top of.
+ [stock]
+-version = "OS3.0.309.0.WHPCNXM"
+-package = "https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS3.0.309.0.WHPCNXM/warsaw-ota_full-OS3.0.309.0.WHPCNXM-user-16.0-40ade56b61.zip"
+-recovery = "b0e79e0e71706d58c8fbb2a7a6bff35f40fc3f8bfa624c8f532a673a81020104"
++version = "OS4.0.8.0.XHPCNXM"
++package = "https://local.invalid/warsaw-ota_full-OS4.0.8.0.XHPCNXM-local.zip"
++recovery = "600a181d79c95d7155b9241fae15263586af7b527da2e6403c56f1d9834217d3"
+ 
+ # qcom-hv-haptics (qcom,hv-haptics in its dtbo), whose driver says the
+ # motor's resonant frequency as the 17 Ultra's does; the click is made from

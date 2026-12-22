@@ -1,0 +1,293 @@
+#!/sbin/sh
+# MuneotOS V2.0.0 - FIRST Install (Cross-OS / Full Firmware + Super) Recovery Installer
+# Target: Redmi K90 Ultra (warsaw) | Encoding: UTF-8 (no BOM), LF
+# Requires a recovery with ZIP64 streaming `unzip -p` (e.g., Skyward / modern TWRP/OrangeFox; NOT stock ziptool).
+# Never touches persist / modemst / fsg / fsc / devinfo / frp.
+# Dual-slot flashes Skyward v5 to recovery_a & recovery_b from images/recovery.img.
+
+OUTFD="$2"
+ZIPFILE="$3"
+TMP="/tmp/muneot_rec_first"
+EXPECTED_SUPER_BYTES=11274289152
+
+ui_print() {
+    echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+    echo "ui_print" > "/proc/self/fd/$OUTFD"
+}
+
+abort() {
+    ui_print "[ERROR] $1"
+    rm -rf "$TMP"
+    exit 1
+}
+
+require_entry() {
+    re_entry="$1"
+    re_rc="$TMP/rc_list"
+    re_out="$TMP/list_out"
+    rm -f "$re_rc" "$re_out"
+    (
+        unzip -l "$ZIPFILE" "$re_entry" > "$re_out" 2>/dev/null
+        echo "$?" > "$re_rc"
+    )
+    [ "$(cat "$re_rc" 2>/dev/null)" = "0" ] || abort "unzip -l failed for: $re_entry"
+    grep -qF " $re_entry" "$re_out" || abort "ZIP missing entry / 缺少文件: $re_entry"
+}
+
+require_block() {
+    rb_part="$1"
+    [ -b "$BYNAME/$rb_part" ] || abort "Missing block partition / 缺少分区: $BYNAME/$rb_part"
+}
+
+check_vab_clean() {
+    if command -v snapshotctl >/dev/null 2>&1; then
+        snap_out=$(snapshotctl dump 2>&1)
+        snap_rc=$?
+        [ "$snap_rc" -eq 0 ] || abort "snapshotctl dump failed ($snap_rc) / 无法确认 VAB 快照状态"
+        case "$snap_out" in
+            *initiated*|*unverified*|*merging*|*snapshotted*|*Initiated*|*Unverified*|*Merging*|*Snapshotted*)
+                abort "Virtual A/B snapshot active / 检测到未完成的 VAB 快照，请先重启系统完成合并"
+                ;;
+        esac
+    fi
+    if [ -f /metadata/ota/state ]; then
+        st=$(cat /metadata/ota/state 2>/dev/null || echo "unknown")
+        case "$st" in
+            *none*|*None*|*merged*|*Merged*|"")
+                ;;
+            *)
+                abort "Virtual A/B /metadata/ota/state=$st / 请先重启系统完成快照合并"
+                ;;
+        esac
+    fi
+}
+
+ui_print "=============================================="
+ui_print "  MuneotOS V2.0.0 | Redmi K90 Ultra (warsaw)"
+ui_print "  [FIRST] 首次安装 / 跨系统全量刷入包"
+ui_print "=============================================="
+ui_print "  * [必做] 刷入后必须先 [格式化 Data / Format Data]"
+ui_print "    (输入 yes) 再重启！格式化会清空内部存储。"
+ui_print "    [提示] 若在 Skyward 内刷完本包，请先重启一次 Recovery 再清数据。"
+ui_print "  * 包含 OS4.0.8.0 底包 + 引导 + vbmeta + 双槽 Skyward v5 + super"
+ui_print "  * 不动 persist/modemst/fsg/fsc/devinfo/frp"
+ui_print "  * 若只是 MuneotOS 内升级保 Root，请改用 UPDATE 包!"
+ui_print "=============================================="
+
+# 1. Verify device is warsaw
+DEV_MATCH=""
+for prop in ro.product.device ro.build.product ro.product.vendor.device ro.product.odm.device ro.product.system.device; do
+    val=$(getprop "$prop" 2>/dev/null || true)
+    case "$val" in
+        *warsaw*|*WARSAW*) DEV_MATCH="$val"; break ;;
+    esac
+done
+[ -n "$DEV_MATCH" ] || abort "Device mismatch / 设备不是 Redmi K90 Ultra (warsaw)"
+ui_print "[1/6] Device verified / 设备校验通过: $DEV_MATCH"
+
+# 2. Preflight runtime tools, VAB state & super size BEFORE any write
+rm -rf "$TMP"
+mkdir -p "$TMP" || abort "Cannot create $TMP"
+
+command -v blockdev >/dev/null 2>&1 || abort "blockdev missing / 缺少 blockdev，已中止写入"
+HAS_BOOTCTL=0
+if command -v bootctl >/dev/null 2>&1; then
+    HAS_BOOTCTL=1
+fi
+check_vab_clean
+
+BYNAME="/dev/block/by-name"
+[ -d "$BYNAME" ] || BYNAME="/dev/block/bootdevice/by-name"
+require_block "super"
+
+super_sz=$(blockdev --getsize64 "$BYNAME/super" 2>/dev/null || echo "")
+case "$super_sz" in
+    ""|*[!0-9]*) abort "Cannot read super size / 无法读取 super 分区大小" ;;
+esac
+[ "$super_sz" -ge "$EXPECTED_SUPER_BYTES" ] || abort "super too small ($super_sz < $EXPECTED_SUPER_BYTES)"
+
+# 3. Preflight ZIP contents & all target block nodes
+ui_print "[2/6] Preflight checking ZIP / 预检刷机包与目标分区..."
+
+AB_LIST="
+abl:abl.elf
+xbl:xbl_s.melf
+xbl_config:xbl_config.elf
+cpucp_dtb:cpucp_dtbs.elf
+shrm:shrm.elf
+aop:aop.mbn
+aop_config:aop_devcfg.mbn
+tz:tz.mbn
+devcfg:devcfg.mbn
+featenabler:featenabler.mbn
+hyp:hypvmperformance.mbn
+uefi:uefi.elf
+uefisecapp:uefi_sec.mbn
+spuservice:spu_service.mbn
+modem:NON-HLOS.bin
+modemfirmware:MODEM-FW.bin
+bluetooth:BTFM.bin
+idmanager:idmanager.mbn
+dsp:dspso.bin
+keymaster:keymint.mbn
+qupfw:qupv3fw.elf
+multiimgoem:multi_image.mbn
+multiimgqti:multi_image_qti.mbn
+cpucp:cpucp.elf
+pdp_cdb:pdp_cdb.elf
+soccp_debug:sdi.mbn
+soccp_dcd:dcd.mbn
+pdp:pdp.elf
+xbl_ramdump:XblRamdump.elf
+imagefv:imagefv.elf
+pvmfw:pvmfw.img
+init_boot:init_boot.img
+vendor_boot:vendor_boot.img
+dtbo:dtbo.img
+vm-bootsys:vm-bootsys.img
+boot:boot.img
+recovery:recovery.img
+vbmeta:vbmeta.img
+vbmeta_system:vbmeta_system.img
+"
+
+RAW_LIST="
+xbl_sc_test_mode:xbl_sc_test_mode.bin
+logfs:logfs_ufs_8mb.bin
+storsec:storsec.mbn
+toolsfv:tools.fv
+"
+
+require_entry "bin/android/zstd"
+require_entry "bin/android/sparse2raw"
+require_entry "images/super.img.zst"
+
+for item in $AB_LIST; do
+    item_part="${item%%:*}"
+    item_img="${item#*:}"
+    require_entry "images/$item_img"
+    require_block "${item_part}_a"
+    require_block "${item_part}_b"
+done
+
+for item in $RAW_LIST; do
+    item_part="${item%%:*}"
+    item_img="${item#*:}"
+    require_entry "images/$item_img"
+    require_block "$item_part"
+done
+
+# 4. Extract ARM64 helper binaries
+unzip -o "$ZIPFILE" "bin/android/zstd" "bin/android/sparse2raw" -d "$TMP" >/dev/null 2>&1 || abort "Failed extracting tools / 解压工具失败"
+ZSTD="$TMP/bin/android/zstd"
+SPARSE2RAW="$TMP/bin/android/sparse2raw"
+chmod 0755 "$ZSTD" "$SPARSE2RAW" || abort "chmod tools failed"
+[ -x "$ZSTD" ] && [ -x "$SPARSE2RAW" ] || abort "Tools not executable"
+
+flash_raw() {
+    fr_part="$1"
+    fr_img="$2"
+    fr_dev="$BYNAME/$fr_part"
+    require_block "$fr_part"
+    blockdev --setrw "$fr_dev" 2>/dev/null || true
+    rc_u="$TMP/rc_u"
+    rc_d="$TMP/rc_d"
+    dd_err="$TMP/dd_err"
+    rm -f "$rc_u" "$rc_d" "$dd_err"
+    (
+        unzip -p "$ZIPFILE" "images/$fr_img"
+        echo "$?" > "$rc_u"
+    ) | (
+        dd of="$fr_dev" bs=1048576 2>"$dd_err"
+        echo "$?" > "$rc_d"
+    )
+    if [ "$(cat "$rc_d" 2>/dev/null)" != "0" ]; then
+        err_msg=$(tr '\r\n' ' ' < "$dd_err" 2>/dev/null || true)
+        abort "dd write failed: $fr_img -> $fr_part ($err_msg)"
+    fi
+    [ "$(cat "$rc_u" 2>/dev/null)" = "0" ] || abort "unzip failed: $fr_img -> $fr_part"
+}
+
+# 5. Unmount firmware partitions (e.g., Skyward mounts modem_a ro on /vendor/firmware_mnt & /vendor/firmware)
+for mp in /vendor/firmware_mnt /vendor/firmware /firmware /bt_firmware /dsp /mnt/vendor/dsp; do
+    umount "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null || true
+done
+
+# 6. Flash official OS4.0.8.0 firmware + dual-slot Skyward v5 recovery + disabled-verity vbmeta
+ui_print "[3/6] Flashing OS4.0.8.0 firmware + boot + Skyward v5 rec + vbmeta..."
+for item in $AB_LIST; do
+    item_part="${item%%:*}"
+    item_img="${item#*:}"
+    flash_raw "${item_part}_a" "$item_img"
+    flash_raw "${item_part}_b" "$item_img"
+done
+for item in $RAW_LIST; do
+    item_part="${item%%:*}"
+    item_img="${item#*:}"
+    flash_raw "$item_part" "$item_img"
+done
+sync
+
+# 6. Stream super.img.zst directly to /dev/block/by-name/super (in-place, checks every stage)
+ui_print "[4/6] Streaming super.img.zst (1-2 min) / 正在流式写入 super 分区..."
+blockdev --setrw "$BYNAME/super" 2>/dev/null || true
+RC1="$TMP/rc_unzip"
+RC2="$TMP/rc_zstd"
+RC3="$TMP/rc_sparse"
+rm -f "$RC1" "$RC2" "$RC3"
+(
+    unzip -p "$ZIPFILE" "images/super.img.zst"
+    echo "$?" > "$RC1"
+) | (
+    "$ZSTD" -dc
+    echo "$?" > "$RC2"
+) | (
+    "$SPARSE2RAW" "$BYNAME/super"
+    echo "$?" > "$RC3"
+)
+[ "$(cat "$RC1" 2>/dev/null)" = "0" ] || abort "unzip super.img.zst failed"
+[ "$(cat "$RC2" 2>/dev/null)" = "0" ] || abort "zstd decompress failed"
+[ "$(cat "$RC3" 2>/dev/null)" = "0" ] || abort "sparse2raw write super failed"
+sync
+
+# 7. Switch active slot to A and verify active-slot readback (or prompt if Recovery manages slots internally like Skyward)
+if [ "$HAS_BOOTCTL" = "1" ]; then
+    ui_print "[5/6] Switching active slot to A / 切换并校验活动槽位 A..."
+    bootctl set-active-boot-slot 0 || abort "bootctl set-active-boot-slot 0 failed"
+    active_slot=$(bootctl get-active-boot-slot 2>/dev/null || echo "unknown")
+    if [ "$active_slot" != "unknown" ] && [ "$active_slot" != "0" ]; then
+        abort "Active slot readback mismatch ($active_slot != 0)"
+    fi
+    ui_print "      active slot verified: $active_slot (0 = slot A)"
+else
+    ui_print "[5/6] bootctl absent (e.g. Skyward) / 请确认当前活动槽位为 A (0)!"
+fi
+
+# 8. Clear stale /metadata/vold/metadata_encryption key so cross-flashing from a newer
+#    security_patch ROM (e.g. 2026-12+) never triggers KeyMint error -38 when rebooting
+#    into Skyward for Format Data. Preserves /metadata/skyward settings.
+ui_print "      Clearing stale metadata encryption key (prevent -38)..."
+if mountpoint -q /metadata 2>/dev/null || grep -q " /metadata " /proc/mounts 2>/dev/null; then
+    mount -o remount,rw /metadata 2>/dev/null || true
+    rm -rf /metadata/vold/metadata_encryption /metadata/vold/checkpoint 2>/dev/null || true
+    sync
+    mount -o remount,ro /metadata 2>/dev/null || true
+elif [ -b "$BYNAME/metadata" ]; then
+    META_MNT="$TMP/meta_mnt"
+    mkdir -p "$META_MNT"
+    if mount -t f2fs -o rw "$BYNAME/metadata" "$META_MNT" 2>/dev/null || mount -o rw "$BYNAME/metadata" "$META_MNT" 2>/dev/null; then
+        rm -rf "$META_MNT/vold/metadata_encryption" "$META_MNT/vold/checkpoint" 2>/dev/null || true
+        sync
+        umount "$META_MNT" 2>/dev/null || umount -l "$META_MNT" 2>/dev/null || true
+    fi
+fi
+
+rm -rf "$TMP"
+ui_print "[6/6] [OK] MuneotOS V2.0.0 FIRST install complete / 首次安装刷入完成!"
+ui_print "=============================================="
+ui_print "  [必做] 请先 [格式化 Data / Format Data] (输入 yes) 再重启!"
+ui_print "  [提示] Skyward 刷完请先 [重启到 Recovery] 一次再执行 Format Data!"
+ui_print "  * 已双槽写入 Skyward v5 到 recovery_a 与 recovery_b。"
+ui_print "  * 如需 Root，请在首次开机后再自行刷入 KSU/Magisk。"
+ui_print "=============================================="
+exit 0

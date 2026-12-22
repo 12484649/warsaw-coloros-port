@@ -138,18 +138,21 @@ for pf in prop_files:
         continue
     txt = pf.read_text(encoding="utf-8", errors="ignore")
     new_txt, n1 = pat_model.subn(r'\1=PLQ110', txt)
-    new_txt, n4 = pat_mkt_cn.subn(r'\1=?? Ace 6', new_txt)
+    new_txt, n4 = pat_mkt_cn.subn(r'\1=一加 Ace 6', new_txt)
     new_txt, n4e = pat_mkt_en.subn(r'\1=OnePlus Ace 6', new_txt)
     new_txt, n5 = pat_disp.subn(r'\1=MuneotOS V2.0.0', new_txt)
     n = n1 + n4 + n4e + n5
     if pf == roots[0] / "my_manifest/build.prop":
         ensure = [
             ("ro.product.model", "PLQ110"),
-            ("ro.vendor.oplus.market.name", "?? Ace 6"),
-            ("ro.oplus.market.name", "?? Ace 6"),
+            ("ro.vendor.oplus.market.name", "一加 Ace 6"),
+            ("ro.oplus.market.name", "一加 Ace 6"),
             ("ro.vendor.oplus.market.enname", "OnePlus Ace 6"),
             ("ro.build.display.id.show", "MuneotOS V2.0.0"),
             ("ro.build.display.id", "MuneotOS V2.0.0"),
+            ("ro.soc.model", "SM8750"),
+            ("ro.product.cpuinfo", "SM8750"),
+            ("ro.product.oplus.cpuinfo", "SM8750"),
         ]
         for k, v in ensure:
             if not re.search(rf'^{re.escape(k)}=', new_txt, re.M):
@@ -157,9 +160,9 @@ for pf in prop_files:
                 n += 1
     if pf == roots[0] / "system/build.prop":
         if re.search(r'^ro\.oplus\.display\.aod\.brightness=', new_txt, re.M):
-            new_txt = re.sub(r'^ro\.oplus\.display\.aod\.brightness=.*$', 'ro.oplus.display.aod.brightness=1600', new_txt, flags=re.M)
+            new_txt = re.sub(r'^ro\.oplus\.display\.aod\.brightness=.*$', 'ro.oplus.display.aod.brightness=3800', new_txt, flags=re.M)
         else:
-            new_txt += "\nro.oplus.display.aod.brightness=1600\n"
+            new_txt += "\nro.oplus.display.aod.brightness=3800\n"
         n += 1
     if pf == roots[0] / "my_product/build.prop":
         bt_props = [
@@ -169,7 +172,9 @@ for pf in prop_files:
             ("ro.oplus.audio.support.a2dp_lea_delay_optimize", "true"),
             ("ro.bluetooth.a2dp_offload.supported", "true"),
             ("persist.bluetooth.a2dp_offload.disabled", "false"),
-            ("persist.bluetooth.a2dp_offload.cap", "sbc-aac-aptx-aptxhd-ldac"),
+            ("persist.bluetooth.a2dp_offload.cap", "sbc-aac-aptx-aptxhd-ldac-lhdc"),
+            ("persist.vendor.qcom.bluetooth.a2dp_offload_cap", "sbc-aptx-aptxtws-aptxhd-aac-ldac-lhdcv5"),
+            ("persist.vendor.qcom.bluetooth.a2dp_offload_codec_extensibility", "false"),
             ("ro.oplus.audio.support.low_latency_game_effect", "false"),
             ("ro.oplus.audio.support.low_latency_game_effect.show_ui", "false"),
             ("ro.oplus.audio.game_low_latency", "false"),
@@ -185,6 +190,9 @@ for pf in prop_files:
             ("ro.oplus.radio.auto_nr_mode", "3"),
             ("ro.oplus.radio.auto_nr_mode_sub", "3"),
             ("persist.sys.oplus.radio.default_sa", "true"),
+            ("ro.soc.model", "SM8750"),
+            ("ro.product.cpuinfo", "SM8750"),
+            ("ro.product.oplus.cpuinfo", "SM8750"),
         ]
         for k, v in bt_props:
             if re.search(rf'^{re.escape(k)}=', new_txt, re.M):
@@ -196,6 +204,7 @@ for pf in prop_files:
         se_bt_props = [
             ("bluetooth.profile.a2dp.source.enabled", "true"),
             ("persist.bluetooth.a2dp.lhdc", "true"),
+            ("persist.sys.horae.enable", "0"),
         ]
         for k, v in se_bt_props:
             if re.search(rf'^{re.escape(k)}=', new_txt, re.M):
@@ -235,8 +244,10 @@ echo "  Installed static overlays + overlay/config/config.xml into /product/over
 
 # Fix normal & auto brightness curve in system_ext/etc/display_brightness_config_default.xml:
 # 1) min: 222 -> 2
-# 2) Recalibrate levels 1..8191 nits curve to K90 Ultra linear/mild-gamma HWC response (gamma 1.15)
-#    so 148 lux (~91 nits) maps to ~1860/8191 (22.7%) instead of OnePlus's blinding 3864/8191 (47.2%).
+# 2) Recalibrate col1 (mPanelBrightness, drives SurfaceControl backlight float in oplus-services.jar)
+#    and col3 (nits) for levels 1..8191 using perceptual curve 0.04*t + 0.96*t^2.2
+#    so manual slider 0..100% spreads low-end luminance smoothly while preserving col1[8191]=8191.000
+#    and untouched HBM rows 8192..10239.
 DISP_BRT_XML="$STAGE/system_ext_root/etc/display_brightness_config_default.xml"
 if [ -f "$DISP_BRT_XML" ]; then
     python3 - "$DISP_BRT_XML" <<'PY'
@@ -247,6 +258,9 @@ p = Path(sys.argv[1])
 txt = p.read_text(encoding="utf-8")
 txt = txt.replace('<brightness_table max="8191" min="222">', '<brightness_table max="8191" min="2">', 1)
 
+def _curve(x):
+    return 0.04 * x + 0.96 * (x ** 2.2)
+
 def recal_table(m):
     header, body = m.group(1), m.group(2)
     out = []
@@ -255,8 +269,12 @@ def recal_table(m):
         if lm:
             lvl = int(lm.group(2))
             if 1 <= lvl <= 8191:
-                nits = 2.0 + 484.183 * (((lvl - 1) / 8190.0) ** 1.15)
-                line = f"{lm.group(1)}{lvl}{lm.group(3)}{lm.group(4)}{lm.group(5)}{nits:.5f}{lm.group(7)}"
+                t = (lvl - 1) / 8190.0
+                curve = _curve(t)
+                col1 = 1.0 + 8190.0 * curve
+                hw = max(1, min(2047, round(1 + 2046.0 * curve)))
+                nits = 2.0 + 484.183 * _curve(curve)
+                line = f"{lm.group(1)}{col1:.3f}{lm.group(3)}{hw}{lm.group(5)}{nits:.5f}{lm.group(7)}"
         out.append(line)
     return f"{header}\n" + "\n".join(out) + "\n    </brightness_table>"
 
@@ -269,7 +287,7 @@ new_txt, cnt = re.subn(
 )
 assert cnt == 1, "Failed to match brightness_table in display_brightness_config_default.xml"
 p.write_text(new_txt, encoding="utf-8", newline="\n")
-print("  Recalibrated display_brightness_config_default.xml (min=2, K90U gamma=1.15 nits table)")
+print("  Recalibrated display_brightness_config_default.xml (min=2, col1=curve(t), nits=curve(curve(t)))")
 PY
 fi
 
@@ -292,6 +310,86 @@ if [ -f "$AUDIO_FIX_DIR/lib64/libaudiopolicy.so" ] && [ -f "$AUDIO_FIX_DIR/lib/l
     setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$STAGE/system_root/system/lib64/libaudiopolicy.so"
     setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$STAGE/system_root/system/lib/libaudiopolicy.so"
     echo "  Installed Android 17 V6 libaudiopolicy.so (64-bit + 32-bit) for screen recorder internal audio"
+fi
+
+# Bluetooth A2DP audioserver SIGABRT fix: NOP PlaybackThread::ioConfigChanged_l call (event 9 / BAD_VALUE)
+# at file offset 0x9D1F4 in /system_ext/lib64/libaudioflingerextimpl.so (preserves flag clear + mutex unlock).
+AF_EXT_SO="$STAGE/system_ext_root/lib64/libaudioflingerextimpl.so"
+if [ ! -f "$AF_EXT_SO" ]; then
+    echo "ERROR: Missing $AF_EXT_SO for Bluetooth AudioFlinger event 9 NOP patch" >&2
+    exit 1
+fi
+python3 - "$AF_EXT_SO" <<'PY'
+import hashlib, sys
+from pathlib import Path
+
+ORIG_SHA256 = "d8007e946b2e72a6c13818c4446dc205f280dd625c71110cdaae116fe4b9ae62"
+PATCHED_SHA256 = "e48a7cd876b462a3cdf9d5907fbe979f961067e06b5770986c30ed242f73292c"
+OFF = 0x9D1F4
+ORIG_BYTES = bytes.fromhex("31d00094")
+PATCH_BYTES = bytes.fromhex("1f2003d5")
+
+p = Path(sys.argv[1])
+data = bytearray(p.read_bytes())
+cur_sha = hashlib.sha256(data).hexdigest()
+if cur_sha == PATCHED_SHA256:
+    print("  libaudioflingerextimpl.so already patched (0x9D1F4 NOP)")
+elif cur_sha == ORIG_SHA256:
+    if bytes(data[OFF:OFF + 4]) != ORIG_BYTES:
+        raise SystemExit(f"Unexpected bytes at {OFF:#x}: {data[OFF:OFF + 4].hex()}")
+    data[OFF:OFF + 4] = PATCH_BYTES
+    new_sha = hashlib.sha256(data).hexdigest()
+    if new_sha != PATCHED_SHA256:
+        raise SystemExit(f"Post-patch SHA-256 mismatch: {new_sha}")
+    p.write_bytes(data)
+    print("  Patched libaudioflingerextimpl.so @ 0x9D1F4 (31d00094 -> 1f2003d5, SHA-256 verified)")
+else:
+    raise SystemExit(f"Refusing to patch unknown libaudioflingerextimpl.so SHA-256: {cur_sha}")
+PY
+chown 0:0 "$AF_EXT_SO"
+chmod 0644 "$AF_EXT_SO"
+setfattr -n security.selinux -v "u:object_r:system_lib_file:s0" "$AF_EXT_SO"
+
+# ColorOS Native Touch AIDL bridge (warsaw_touch_bridge -> IOplusTouch/default V2 -> Xiaomi ITouchFeature mode 14)
+TOUCH_FIX_BIN="$REPO/configs/coolapk_fixes/touch/warsaw_touch_bridge"
+if [ -f "$TOUCH_FIX_BIN" ]; then
+    cp -f "$TOUCH_FIX_BIN" "$STAGE/system_ext_root/bin/warsaw_touch_bridge"
+    chown 0:2000 "$STAGE/system_ext_root/bin/warsaw_touch_bridge"
+    chmod 0755 "$STAGE/system_ext_root/bin/warsaw_touch_bridge"
+    setfattr -n security.selinux -v "u:object_r:hal_oplus_touch_aidl_default_exec:s0" "$STAGE/system_ext_root/bin/warsaw_touch_bridge"
+
+    cat > "$STAGE/system_ext_root/etc/init/warsaw_touch_bridge.rc" <<'TOUCHRC'
+service warsaw_touch_bridge /system_ext/bin/warsaw_touch_bridge
+    class hal
+    user system
+    group system
+    seclabel u:r:hal_oplus_touch_aidl_default:s0
+    interface aidl vendor.oplus.hardware.touch.IOplusTouch/default
+    task_profiles ServiceCapacityLow
+TOUCHRC
+    chown 0:0 "$STAGE/system_ext_root/etc/init/warsaw_touch_bridge.rc"
+    chmod 0644 "$STAGE/system_ext_root/etc/init/warsaw_touch_bridge.rc"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/init/warsaw_touch_bridge.rc"
+
+    mkdir -p "$STAGE/system_ext_root/etc/vintf/manifest"
+    cat > "$STAGE/system_ext_root/etc/vintf/manifest/manifest_touch_aidl.xml" <<'TOUCHVINTF'
+<manifest version="1.0" type="framework">
+    <hal format="aidl">
+        <name>vendor.oplus.hardware.touch</name>
+        <version>2</version>
+        <fqname>IOplusTouch/default</fqname>
+    </hal>
+</manifest>
+TOUCHVINTF
+    chown 0:0 "$STAGE/system_ext_root/etc/vintf/manifest/manifest_touch_aidl.xml"
+    chmod 0644 "$STAGE/system_ext_root/etc/vintf/manifest/manifest_touch_aidl.xml"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/vintf/manifest/manifest_touch_aidl.xml"
+
+    SE_FC="$STAGE/system_ext_root/etc/selinux/system_ext_file_contexts"
+    if [ -f "$SE_FC" ] && ! grep -q '/warsaw_touch_bridge' "$SE_FC"; then
+        echo "/(system_ext|system/system_ext)/bin/warsaw_touch_bridge u:object_r:hal_oplus_touch_aidl_default_exec:s0" >> "$SE_FC"
+    fi
+    echo "  Installed warsaw_touch_bridge (IOplusTouch/default V2 -> Xiaomi ITouchFeature mode 14)"
 fi
 
 # ColorOS Native Fan AIDL bridge (k90_oplus_misc_fan -> IOplusMisc/default) + feature XMLs + config
@@ -352,6 +450,89 @@ V161CIL
         echo "  Added V1.6.1 SELinux rules (dsu_color_mode_sync + stats -> dsu_charger)"
     fi
 
+# LOVE_HP V2.0-Stable native scheduler & thermal_message tuning daemon (rootless, SELinux=Enforcing)
+SCHED_FIX_DIR="$REPO/configs/coolapk_fixes/sched"
+if [ -f "$SCHED_FIX_DIR/muneot_sched_tune" ]; then
+    cp -f "$SCHED_FIX_DIR/muneot_sched_tune" "$STAGE/system_ext_root/bin/muneot_sched_tune"
+    chown 0:2000 "$STAGE/system_ext_root/bin/muneot_sched_tune"
+    chmod 0755 "$STAGE/system_ext_root/bin/muneot_sched_tune"
+    setfattr -n security.selinux -v "u:object_r:muneot_sched_tune_exec:s0" "$STAGE/system_ext_root/bin/muneot_sched_tune"
+
+    if [ -d "$SCHED_FIX_DIR/8elite" ]; then
+        mkdir -p "$STAGE/system_ext_root/etc/muneot_sched/8elite"
+        cp -rf "$SCHED_FIX_DIR/8elite/." "$STAGE/system_ext_root/etc/muneot_sched/8elite/"
+        find "$STAGE/system_ext_root/etc/muneot_sched" -type d | while read -r d; do
+            chown 0:0 "$d"
+            chmod 0755 "$d"
+            setfattr -n security.selinux -v "u:object_r:system_file:s0" "$d"
+        done
+        find "$STAGE/system_ext_root/etc/muneot_sched" -type f | while read -r f; do
+            chown 0:0 "$f"
+            chmod 0644 "$f"
+            setfattr -n security.selinux -v "u:object_r:system_file:s0" "$f"
+        done
+    fi
+
+    cat > "$STAGE/system_ext_root/etc/init/muneot_sched_tune.rc" <<'SCHEDRC'
+on property:sys.boot_completed=1
+    start muneot_sched_tune
+
+service muneot_sched_tune /system_ext/bin/muneot_sched_tune
+    class late_start
+    user root
+    group root
+    seclabel u:r:muneot_sched_tune:s0
+    disabled
+    oneshot
+SCHEDRC
+    chown 0:0 "$STAGE/system_ext_root/etc/init/muneot_sched_tune.rc"
+    chmod 0644 "$STAGE/system_ext_root/etc/init/muneot_sched_tune.rc"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_ext_root/etc/init/muneot_sched_tune.rc"
+
+    SE_FC="$STAGE/system_ext_root/etc/selinux/system_ext_file_contexts"
+    if [ -f "$SE_FC" ] && ! grep -q '/muneot_sched_tune' "$SE_FC"; then
+        echo "/(system_ext|system/system_ext)/bin/muneot_sched_tune u:object_r:muneot_sched_tune_exec:s0" >> "$SE_FC"
+    fi
+
+    SE_CIL="$STAGE/system_ext_root/etc/selinux/system_ext_sepolicy.cil"
+    if [ -f "$SE_CIL" ] && ! grep -q '(type muneot_sched_tune)' "$SE_CIL"; then
+        cat >> "$SE_CIL" <<'SCHEDCIL'
+(type muneot_sched_tune)
+(roletype object_r muneot_sched_tune)
+(type muneot_sched_tune_exec)
+(roletype object_r muneot_sched_tune_exec)
+(typeattributeset domain (muneot_sched_tune))
+(typeattributeset file_type (muneot_sched_tune_exec))
+(typeattributeset exec_type (muneot_sched_tune_exec))
+(typeattributeset system_file_type (muneot_sched_tune_exec))
+(allow init muneot_sched_tune_exec (file (getattr open read execute map)))
+(allow init muneot_sched_tune (process (transition rlimitinh siginh)))
+(dontaudit init muneot_sched_tune (process (noatsecure)))
+(allow muneot_sched_tune muneot_sched_tune_exec (file (getattr open read execute map entrypoint)))
+(typetransition init muneot_sched_tune_exec process muneot_sched_tune)
+(allow muneot_sched_tune shell_exec (file (getattr open read execute map execute_no_trans)))
+(allow muneot_sched_tune toolbox_exec (file (getattr open read execute map execute_no_trans)))
+(allow muneot_sched_tune system_file (file (getattr open read execute map execute_no_trans)))
+(allow muneot_sched_tune adb_data_file (dir (getattr search)))
+(allow muneot_sched_tune sysfs (dir (getattr search open read)))
+(allow muneot_sched_tune sysfs (file (getattr open read write setattr)))
+(allow muneot_sched_tune sysfs (lnk_file (getattr read)))
+(allow muneot_sched_tune sysfs_thermal (dir (getattr search open read)))
+(allow muneot_sched_tune sysfs_thermal (file (getattr open read write setattr)))
+(allow muneot_sched_tune sysfs_thermal (lnk_file (getattr read)))
+(allow muneot_sched_tune sysfs_devices_system_cpu (dir (getattr search open read)))
+(allow muneot_sched_tune sysfs_devices_system_cpu (file (getattr open read write setattr)))
+(allow muneot_sched_tune vendor_sysfs_graphics (dir (getattr search open read)))
+(allow muneot_sched_tune vendor_sysfs_graphics (file (getattr open read)))
+(allow muneot_sched_tune proc (dir (getattr search open read)))
+(allow muneot_sched_tune proc (file (getattr open read write setattr)))
+(allow muneot_sched_tune proc_sched (file (getattr open read write setattr)))
+(allow muneot_sched_tune self (capability (chown fowner fsetid)))
+SCHEDCIL
+    fi
+    echo "  Installed muneot_sched_tune + 8elite configs + init.rc + SELinux rules"
+fi
+
     AUDIOX_XML="$STAGE/system_root/my_product/etc/permissions/oplus.product.features_audiox.xml"
     if [ -f "$AUDIOX_XML" ]; then
         printf '<oplus-config>
@@ -361,6 +542,37 @@ V161CIL
         chmod 0644 "$AUDIOX_XML"
         setfattr -n security.selinux -v "u:object_r:system_file:s0" "$AUDIOX_XML"
         echo "  Cleared oplus.product.features_audiox.xml (stop 3s AudioxService loop)"
+    fi
+
+    # Fix false charging overheat lockout: horae misses /proc/shell-temp on Xiaomi kernel
+    # and falls back to a hot charging/PMIC thermal zone (~61C -> thermalLevel 18 -> High Temp Mode kills apps).
+    # Keep horae disabled and explicitly stopped on boot_completed even on dirty upgrades.
+    HORAE_RC="$STAGE/system_ext_root/etc/init/horae.rc"
+    if [ -f "$HORAE_RC" ]; then
+        cat > "$HORAE_RC" <<'HORAERC'
+service horae /system_ext/bin/horae
+    class hal
+    user system
+    group system readproc root
+    disabled
+
+on property:sys.boot_completed=1
+    stop horae
+HORAERC
+        chown 0:0 "$HORAE_RC"
+        chmod 0644 "$HORAE_RC"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$HORAE_RC"
+        echo "  Disabled horae in /system_ext/etc/init/horae.rc (prevent false 61C charging overheat lockout)"
+    fi
+
+    # Redirect sys_thermal_config.xml away from mmw_ific0 (-273000) to battery (thermal_zone59)
+    THERM_CFG="$STAGE/system_root/my_stock/etc/ThermalServiceConfig/sys_thermal_config.xml"
+    if [ -f "$THERM_CFG" ]; then
+        sed -i 's|/sys/class/thermal/thermal_zone84/temp|/sys/class/thermal/thermal_zone59/temp|g' "$THERM_CFG"
+        chown 0:0 "$THERM_CFG"
+        chmod 0644 "$THERM_CFG"
+        setfattr -n security.selinux -v "u:object_r:system_file:s0" "$THERM_CFG"
+        echo "  Updated sys_thermal_config.xml thermal_heat_path -> thermal_zone59 (battery)"
     fi
 
     # Strip Ace 6 stock extra_v3 feature (force Fan Orchestrator v2) + 4 cold-start app flicker features
@@ -562,14 +774,15 @@ if [ -f "$REPO/configs/coolapk_fixes/apps/FileManager.apk" ]; then
     echo "  Restored /my_stock/del-app/FileManager/FileManager.apk"
 fi
 if [ -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" ]; then
-    mkdir -p "$STAGE/system_root/my_stock/app/ViaBrowser"
-    chown 0:0 "$STAGE/system_root/my_stock/app/ViaBrowser"
-    chmod 0755 "$STAGE/system_root/my_stock/app/ViaBrowser"
-    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/app/ViaBrowser"
-    cp -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
-    chown 0:0 "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
-    chmod 0644 "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
-    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/app/ViaBrowser/ViaBrowser.apk"
+    rm -rf "$STAGE/system_root/my_stock/app/ViaBrowser"
+    mkdir -p "$STAGE/system_root/system/app/ViaBrowser"
+    chown 0:0 "$STAGE/system_root/system/app/ViaBrowser"
+    chmod 0755 "$STAGE/system_root/system/app/ViaBrowser"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/app/ViaBrowser"
+    cp -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" "$STAGE/system_root/system/app/ViaBrowser/ViaBrowser.apk"
+    chown 0:0 "$STAGE/system_root/system/app/ViaBrowser/ViaBrowser.apk"
+    chmod 0644 "$STAGE/system_root/system/app/ViaBrowser/ViaBrowser.apk"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/system/app/ViaBrowser/ViaBrowser.apk"
     # Rebind stock browser desktop shortcuts & system browser configs to Via (mark.via / mark.via.Shell)
     for ws in "$STAGE/system_root/my_product/etc/launcher/default_workspace.xml" \
               "$STAGE/system_root/my_product/etc/launcher/default_workspace_simple.xml"; do
@@ -604,7 +817,7 @@ if [ -f "$REPO/configs/coolapk_fixes/apps/ViaBrowser.apk" ]; then
         chmod 0644 "$STAGE/system_root/my_stock/applist/applist.txt"
         setfattr -n security.selinux -v "u:object_r:system_file:s0" "$STAGE/system_root/my_stock/applist/applist.txt"
     fi
-    echo "  Installed ViaBrowser (mark.via) & updated applist.txt + launcher/refresh_rate/HANS/QoE configs"
+    echo "  Installed /system/app/ViaBrowser/ViaBrowser.apk (mark.via) & updated applist.txt + launcher/refresh_rate/HANS/QoE configs"
 fi
 if [ -f "$REPO/configs/coolapk_fixes/apps/MuneotLog.apk" ]; then
     mkdir -p "$STAGE/system_root/system/priv-app/MuneotLog"
@@ -670,9 +883,15 @@ done <<'FASTCHGCIL'
 (allow dsu_charger midasd (binder (transfer)))
 FASTCHGCIL
 
-# V1.6.4: Rootless WeChat Soter fingerprint payment (stock Xiaomi SoterService + scoped oplus-framework.jar)
+# V1.6.4 + V2.0.0 LTW: Rootless WeChat Soter (stock Xiaomi SoterService + scoped oplus-framework.jar)
+# layered with Redmi K90 Ultra (warsaw) lift-to-wake (xiaomi.sensor.pickup 33171036 + ccd_tilt(22) block).
 SOTER_APK="$REPO/configs/coolapk_fixes/soter/SoterService.apk"
+LTW_FW_JAR="$REPO/configs/coolapk_fixes/ltw/oplus-framework.jar"
+LTW_SVC_JAR="$REPO/configs/coolapk_fixes/ltw/oplus-services.jar"
 OPLUS_FW_JAR="$REPO/configs/coolapk_fixes/soter/oplus-framework.jar"
+if [ -s "$LTW_FW_JAR" ]; then
+    OPLUS_FW_JAR="$LTW_FW_JAR"
+fi
 test -s "$SOTER_APK" || die "Missing Xiaomi SoterService.apk: $SOTER_APK"
 test -s "$OPLUS_FW_JAR" || die "Missing patched oplus-framework.jar: $OPLUS_FW_JAR"
 
@@ -698,7 +917,18 @@ cp -f "$OPLUS_FW_JAR" "$FW_DIR/oplus-framework.jar"
 chown 0:0 "$FW_DIR/oplus-framework.jar"
 chmod 0644 "$FW_DIR/oplus-framework.jar"
 setfattr -n security.selinux -v "u:object_r:system_file:s0" "$FW_DIR/oplus-framework.jar"
-echo "  Installed patched oplus-framework.jar & cleared stale boot-oplus-framework.* / .fsv_meta"
+echo "  Installed patched oplus-framework.jar ($OPLUS_FW_JAR) & cleared stale boot-oplus-framework.* / .fsv_meta"
+
+if [ -s "$LTW_SVC_JAR" ]; then
+    rm -f "$FW_DIR/oplus-services.jar.fsv_meta" \
+          "$FW_DIR/oat/arm/oplus-services."* \
+          "$FW_DIR/oat/arm64/oplus-services."*
+    cp -f "$LTW_SVC_JAR" "$FW_DIR/oplus-services.jar"
+    chown 0:0 "$FW_DIR/oplus-services.jar"
+    chmod 0644 "$FW_DIR/oplus-services.jar"
+    setfattr -n security.selinux -v "u:object_r:system_file:s0" "$FW_DIR/oplus-services.jar"
+    echo "  Installed LTW-patched oplus-services.jar & cleared stale oplus-services.{odex,vdex,art} / .fsv_meta"
+fi
 
 echo "== [2.9/6] Prepare Face Unlock fix: repack odm_a (drop 5 miface) + vendor_a (inject 7 facehal) =="
 FACE_SRC="$REPO/configs/coolapk_fixes/facehal/ColorOS/vendor"
@@ -714,9 +944,56 @@ for mf in     bin/hw/mifaced     etc/init/miface.rc     etc/init/miface_start_wa
 done
 echo "  Removed 5 miface conflict files from odm_root"
 
+# Near-de-thermalize: replace throttled odm thermal-*.conf with thermal-nolimits*.conf
+# Strictly preserve thermal-nolimits*.conf, thermal-chg-only*.conf, thermal-odm-map.conf, thermal-map-yanan.conf
+NL_CONF="$STAGE/odm_root/etc/thermal-nolimits.conf"
+NLY_CONF="$STAGE/odm_root/etc/thermal-nolimits-yanan.conf"
+if [ -f "$NL_CONF" ] && [ -f "$NLY_CONF" ]; then
+    replaced_cnt=0
+    for tf in "$STAGE/odm_root/etc"/thermal-*.conf; do
+        [ -f "$tf" ] || continue
+        base="${tf##*/}"
+        case "$base" in
+            thermal-nolimits.conf|thermal-nolimits-yanan.conf|thermal-chg-only.conf|thermal-chg-only-yanan.conf|thermal-odm-map.conf|thermal-map-yanan.conf)
+                continue
+                ;;
+            *-yanan.conf)
+                src="$NLY_CONF"
+                ;;
+            *)
+                src="$NL_CONF"
+                ;;
+        esac
+        ctx=$(getfattr -h --only-values -n security.selinux "$tf" 2>/dev/null | tr -d '\0' || true)
+        cp -f "$src" "$tf"
+        chown 0:0 "$tf"
+        chmod 0644 "$tf"
+        if [ -n "$ctx" ]; then
+            setfattr -n security.selinux -v "$ctx" "$tf"
+        else
+            setfattr -n security.selinux -v "u:object_r:vendor_configs_file:s0" "$tf"
+        fi
+        replaced_cnt=$((replaced_cnt + 1))
+    done
+    echo "  Near-de-thermalized $replaced_cnt odm thermal-*.conf files (preserved nolimits/chg-only/map)"
+fi
+
 mount -t erofs -o ro,loop "$STOCK_PARTS/vendor_a.img" "$VEND_MNT"
 cp -a --preserve=all "$VEND_MNT/." "$STAGE/vendor_root/"
 umount "$VEND_MNT"
+# Set ro.soc.model=SM8750 so Settings config_processor_com.android.settings.xml resolves Snapdragon 8 Elite
+VEND_PROP="$STAGE/vendor_root/build.prop"
+if [ -f "$VEND_PROP" ]; then
+    if grep -q '^ro\.soc\.model=' "$VEND_PROP"; then
+        sed -i 's|^ro\.soc\.model=.*$|ro.soc.model=SM8750|' "$VEND_PROP"
+    else
+        printf '\nro.soc.model=SM8750\n' >> "$VEND_PROP"
+    fi
+    chown 0:0 "$VEND_PROP"
+    chmod 0600 "$VEND_PROP"
+    setfattr -n security.selinux -v "u:object_r:vendor_file:s0" "$VEND_PROP"
+    echo "  Set ro.soc.model=SM8750 in vendor_root/build.prop (0600 0:0 u:object_r:vendor_file:s0)"
+fi
 cp -f "$FACE_SRC/bin/hw/android.hardware.biometrics.face-service.facehal" "$STAGE/vendor_root/bin/hw/"
 chown 0:2000 "$STAGE/vendor_root/bin/hw/android.hardware.biometrics.face-service.facehal"
 chmod 0755 "$STAGE/vendor_root/bin/hw/android.hardware.biometrics.face-service.facehal"
@@ -779,8 +1056,16 @@ umount "$CHK_MNT"
 mount -t erofs -o ro,loop "$OUT_PARTS/system_a.img" "$CHK_MNT"
 got_fw=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/system/framework/oplus-framework.jar" 2>/dev/null | tr -d '\0')
 [ "$got_fw" = "u:object_r:system_file:s0" ] || { umount "$CHK_MNT"; die "system_a oplus-framework.jar xattr mismatch: $got_fw"; }
+cmp -s "$CHK_MNT/system/framework/oplus-framework.jar" "$OPLUS_FW_JAR" || { umount "$CHK_MNT"; die "system_a oplus-framework.jar bytes mismatch!"; }
 test ! -e "$CHK_MNT/system/framework/arm64/boot-oplus-framework.oat" || { umount "$CHK_MNT"; die "system_a still contains stale boot-oplus-framework.oat!"; }
 test ! -e "$CHK_MNT/system/framework/oplus-framework.jar.fsv_meta" || { umount "$CHK_MNT"; die "system_a still contains stale oplus-framework.jar.fsv_meta!"; }
+if [ -s "$LTW_SVC_JAR" ]; then
+    got_svc=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/system/framework/oplus-services.jar" 2>/dev/null | tr -d '\0')
+    [ "$got_svc" = "u:object_r:system_file:s0" ] || { umount "$CHK_MNT"; die "system_a oplus-services.jar xattr mismatch: $got_svc"; }
+    cmp -s "$CHK_MNT/system/framework/oplus-services.jar" "$LTW_SVC_JAR" || { umount "$CHK_MNT"; die "system_a oplus-services.jar bytes mismatch!"; }
+    test ! -e "$CHK_MNT/system/framework/oat/arm64/oplus-services.odex" || { umount "$CHK_MNT"; die "system_a still contains stale oplus-services.odex!"; }
+    test ! -e "$CHK_MNT/system/framework/oplus-services.jar.fsv_meta" || { umount "$CHK_MNT"; die "system_a still contains stale oplus-services.jar.fsv_meta!"; }
+fi
 umount "$CHK_MNT"
 mount -t erofs -o ro,loop "$OUT_PARTS/system_ext_a.img" "$CHK_MNT"
 got_soter=$(getfattr -h --only-values -n security.selinux "$CHK_MNT/app/SoterService/SoterService.apk" 2>/dev/null | tr -d '\0')

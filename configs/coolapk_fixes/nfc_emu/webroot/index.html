@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>门禁卡</title>
+<style>
+  :root {
+    /* Apple HIG · Layout & Spacing Scale (design-layout-systems) */
+    --space-0: 0;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    /* System layout margins & semantic tokens */
+    --margin-page: var(--space-4);     /* iPhone compact: 16pt */
+    --gap-inline: var(--space-2);
+    --gap-control: var(--space-3);     /* HIG bordered control gap: 12pt */
+    --gap-section: var(--space-6);
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-pill: 999px;
+    --touch-min: 44px;                 /* Apple HIG 44x44pt minimum */
+
+    /* Official Apple iOS System Colors · Light */
+    --bg: #F2F2F7;
+    --surface: #FFFFFF;
+    --surface-2: #E5E5EA;
+    --text: #000000;
+    --muted: rgba(60, 60, 67, 0.6);
+    --sep: rgba(60, 60, 67, 0.16);
+    --tint: #007AFF;
+    --tint-soft: rgba(0, 122, 255, 0.12);
+    --ok: #34C759;
+    --ok-soft: rgba(52, 199, 89, 0.14);
+    --danger: #FF3B30;
+    --danger-soft: rgba(255, 59, 48, 0.12);
+    --sheet-bg: #F2F2F7;
+    --grabber: rgba(60, 60, 67, 0.3);
+    --scrim: rgba(0, 0, 0, 0.36);
+    --shadow-pass: 0 12px 28px -12px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.08);
+    --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.14);
+    --toast-bg: rgba(28, 28, 30, 0.92);
+    --toast-text: #FFFFFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      /* Official Apple iOS System Colors · Dark */
+      --bg: #000000;
+      --surface: #1C1C1E;
+      --surface-2: #2C2C2E;
+      --text: #FFFFFF;
+      --muted: rgba(235, 235, 245, 0.6);
+      --sep: rgba(84, 84, 88, 0.55);
+      --tint: #0A84FF;
+      --tint-soft: rgba(10, 132, 255, 0.18);
+      --ok: #30D158;
+      --ok-soft: rgba(48, 209, 88, 0.16);
+      --danger: #FF453A;
+      --danger-soft: rgba(255, 69, 58, 0.16);
+      --sheet-bg: #1C1C1E;
+      --grabber: rgba(235, 235, 245, 0.3);
+      --scrim: rgba(0, 0, 0, 0.62);
+      --shadow-pass: 0 16px 36px -14px rgba(0, 0, 0, 0.85), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+      --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, 0.65);
+      --toast-bg: rgba(44, 44, 46, 0.96);
+      --toast-text: #FFFFFF;
+    }
+  }
+
+  /* Apple HIG layout margins by width */
+  @media (min-width: 414px) {
+    :root { --margin-page: var(--space-5); } /* Large iPhone: 20pt */
+  }
+  @media (min-width: 768px) {
+    :root { --margin-page: var(--space-6); } /* iPad / wide: 24pt */
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: var(--space-0); padding: var(--space-0); }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "MiSans", "Noto Sans SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Page container — safe-area first, parent owns vertical rhythm */
+  .page {
+    max-width: 960px;
+    margin-inline: auto;
+    padding-top: max(var(--space-3), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-8), env(safe-area-inset-bottom));
+    padding-left: max(var(--margin-page), env(safe-area-inset-left));
+    padding-right: max(var(--margin-page), env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-section);
+  }
+
+  /* iOS Large Title Navigation Bar */
+  .appbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-control);
+    min-height: var(--touch-min);
+  }
+  .appbar h1 {
+    margin: var(--space-0);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-align: left;
+  }
+  .appbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3); /* borderless controls >= 12pt */
+  }
+  .nav-icon-btn {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--tint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-0);
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.12s ease;
+  }
+  .nav-icon-btn:active { opacity: 0.45; transform: scale(0.94); }
+  .nav-icon-btn.spinning svg { animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Two-pane on Expanded (>= 840px) */
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-section);
+    align-items: start;
+  }
+  @media (min-width: 840px) {
+    .main-grid {
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+  }
+
+  /* Apple Wallet Pass Hero Section */
+  .hero-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .hero-card {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1.586 / 1;
+    border-radius: var(--radius-xl);
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    color: #FFFFFF;
+    box-shadow: var(--shadow-pass);
+    background: linear-gradient(135deg, #2E323A 0%, #15171C 100%);
+  }
+  .hero-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(125deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 36%, transparent 62%),
+      radial-gradient(circle at 88% 12%, rgba(255, 255, 255, 0.12), transparent 45%);
+    pointer-events: none;
+  }
+  .hero-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-xl);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25), inset 0 -0.5px 0 rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+  }
+  .hero-top, .hero-mid, .hero-bottom { position: relative; z-index: 1; }
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-inline);
+  }
+  .hero-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.14);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #30D158;
+    animation: dotPulse 2s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .hero-nfc { color: rgba(255, 255, 255, 0.8); display: flex; align-items: center; }
+  .hero-mid {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-inline);
+  }
+  .hero-bytes {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.86);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    border: 0.5px solid rgba(255, 255, 255, 0.3);
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    text-align: left;
+  }
+  .hero-name {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hero-uid {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.09em;
+    color: rgba(255, 255, 255, 0.88);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Empty Wallet Pass */
+  .hero-empty {
+    width: 100%;
+    aspect-ratio: 1.586 / 1;
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: var(--space-3);
+  }
+  .hero-empty-icon {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    border-radius: var(--radius-lg);
+    background: var(--tint-soft);
+    color: var(--tint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hero-empty-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .hero-empty-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .hero-empty-sub {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .hero-empty-btn {
+    min-height: var(--touch-min);
+    border: 0;
+    border-radius: var(--radius-pill);
+    padding-inline: var(--space-5);
+    font-size: 15px;
+    font-weight: 600;
+    background: var(--tint);
+    color: #FFFFFF;
+    cursor: pointer;
+  }
+  .hero-empty-btn:active { opacity: 0.78; }
+
+  /* Inset Grouped Status Row Beneath Hero */
+  .inset-group {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .hero-status-row {
+    min-height: var(--touch-min);
+    padding-inline: var(--space-4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-control);
+  }
+  .hero-bar-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .hero-bar-state.on { color: var(--ok); }
+  .hero-bar-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .ios-text-btn {
+    min-height: var(--touch-min);
+    border: 0;
+    background: transparent;
+    color: var(--tint);
+    font-size: 15px;
+    font-weight: 400;
+    padding-inline: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  .ios-text-btn:active { opacity: 0.45; }
+
+  /* iOS Inset Grouped Card List */
+  .cards-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-inline: var(--space-4);
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+  .section-count {
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .list-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    min-height: 64px;
+  }
+  /* Inset hairline aligned to text left edge (16 + 44 + 12 = 72) */
+  .list-row + .list-row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 72px;
+    right: 0;
+    height: 0.5px;
+    background: var(--sep);
+  }
+  .mini-card {
+    width: 44px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  }
+  .mini-card::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 9px;
+    width: 9px;
+    height: 7px;
+    border-radius: 1.5px;
+    background: rgba(255, 255, 255, 0.36);
+  }
+  .row-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+  }
+  .row-name {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-uid {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-shrink: 0;
+  }
+  .pill-btn {
+    min-height: var(--touch-min);
+    border: 0;
+    background: transparent;
+    padding-inline: var(--space-1);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .pill-face {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 60px;
+    height: 30px;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--tint-soft);
+    color: var(--tint);
+  }
+  .pill-btn:active .pill-face { opacity: 0.6; }
+  .pill-btn.active { cursor: default; }
+  .pill-btn.active .pill-face {
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+  .pill-btn.active:active .pill-face { opacity: 1; }
+  .del-btn {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    border-radius: var(--radius-pill);
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-0);
+    cursor: pointer;
+  }
+  .del-btn:active { color: var(--danger); background: var(--danger-soft); }
+  .list-empty {
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  /* Collapsible Advanced Drawer */
+  details.adv {
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  details.adv summary {
+    list-style: none;
+    min-height: var(--touch-min);
+    padding: var(--space-2) var(--space-4);
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+  }
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv .chev { transition: transform 0.2s ease; opacity: 0.65; }
+  details.adv[open] .chev { transform: rotate(90deg); }
+  .adv-body {
+    padding: var(--space-0) var(--space-4) var(--space-4);
+  }
+  pre {
+    margin: var(--space-0);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  /* iOS Sheet Presentation */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+    z-index: 100;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 100%;
+    max-width: 540px;
+    max-height: 85vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--sheet-bg);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding: var(--space-2) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom));
+    box-shadow: var(--shadow-sheet);
+    transform: translateY(100%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .sheet-backdrop.open .sheet { transform: translateY(0); }
+  .sheet-grabber {
+    width: 36px;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--grabber);
+    align-self: center;
+    flex-shrink: 0;
+  }
+
+  .form-view {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  /* iOS Modal Header: 取消 | 添加门禁卡 | 保存 */
+  .sheet-nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    min-height: var(--touch-min);
+    gap: var(--space-2);
+  }
+  .sheet-nav-btn {
+    min-height: var(--touch-min);
+    border: 0;
+    background: transparent;
+    color: var(--tint);
+    font-size: 16px;
+    font-weight: 400;
+    padding-inline: var(--space-1);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .sheet-nav-btn.left { justify-self: start; }
+  .sheet-nav-btn.right { justify-self: end; font-weight: 600; }
+  .sheet-nav-btn:active { opacity: 0.45; }
+  .sheet-nav-btn:disabled { opacity: 0.4; }
+  .sheet-nav-title {
+    margin: var(--space-0);
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+    text-align: center;
+  }
+
+  /* Inset Grouped Scan Trigger Row */
+  .scan-row {
+    width: 100%;
+    min-height: var(--touch-min);
+    border: 0;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3) var(--space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: left;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .scan-row:active { background: var(--surface-2); }
+  .scan-row-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-md);
+    background: var(--tint);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .scan-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .scan-row-title { font-size: 16px; font-weight: 500; color: var(--tint); line-height: 1.3; }
+  .scan-row-sub { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .scan-row-chev { color: var(--muted); opacity: 0.6; flex-shrink: 0; }
+
+  /* Inset Grouped Form Fields Card */
+  .form-group {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .form-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-4);
+    min-height: var(--touch-min);
+    position: relative;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+  .form-cell + .form-cell::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--space-4);
+    right: 0;
+    height: 0.5px;
+    background: var(--sep);
+  }
+  .form-cell.uid-flash {
+    background: var(--ok-soft);
+  }
+  .form-cell label {
+    width: 72px;
+    flex-shrink: 0;
+    font-size: 16px;
+    color: var(--text);
+    text-align: left;
+  }
+  .form-cell input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--touch-min);
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 16px;
+    outline: none;
+    padding: var(--space-2) var(--space-0);
+  }
+  .form-cell input::placeholder { color: var(--muted); opacity: 0.65; }
+  .form-cell input.mono {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    letter-spacing: 0.05em;
+  }
+
+  .primary-btn {
+    width: 100%;
+    min-height: var(--touch-min);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--tint);
+    color: #FFFFFF;
+    padding: var(--space-3) var(--space-4);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.14s ease;
+  }
+  .primary-btn:active { opacity: 0.78; }
+  .primary-btn:disabled { opacity: 0.45; }
+
+  /* iOS CoreNFC Ready-to-Scan View */
+  .scan-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-2) var(--space-2);
+  }
+  .scan-head-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .nfc-stage {
+    position: relative;
+    width: 168px;
+    height: 168px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ring-progress {
+    position: absolute;
+    inset: 0;
+    width: 168px;
+    height: 168px;
+    transform: rotate(-90deg);
+  }
+  .ring-track { fill: none; stroke: var(--sep); stroke-width: 3; }
+  .ring-fg {
+    fill: none;
+    stroke: var(--tint);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.95s linear;
+  }
+  .pulse-ring {
+    position: absolute;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    border: 1.5px solid var(--tint);
+    opacity: 0;
+    animation: nfcWave 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    pointer-events: none;
+  }
+  .pulse-ring:nth-of-type(2) { animation-delay: 0.66s; }
+  .pulse-ring:nth-of-type(3) { animation-delay: 1.32s; }
+  @keyframes nfcWave {
+    0% { transform: scale(0.72); opacity: 0.45; }
+    100% { transform: scale(1.75); opacity: 0; }
+  }
+  .nfc-art {
+    position: relative;
+    z-index: 2;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: var(--tint-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--tint);
+  }
+  .card-approach {
+    animation: cardFloat 2s ease-in-out infinite;
+    transform-origin: center;
+  }
+  @keyframes cardFloat {
+    0%, 100% { transform: translate(6px, -6px) rotate(6deg); }
+    50% { transform: translate(0px, 0px) rotate(0deg); }
+  }
+  .scan-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    max-width: 300px;
+  }
+  .scan-sec {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tint);
+    font-variant-numeric: tabular-nums;
+  }
+  .scan-sub {
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .scan-cancel-btn {
+    width: 100%;
+    min-height: var(--touch-min);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .scan-cancel-btn:active { opacity: 0.65; }
+
+  /* CRITICAL: keep AFTER .form-view and .scan-view so toggling always hides */
+  .view-hidden { display: none !important; }
+
+  /* Floating Pill Toast */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(var(--space-6), env(safe-area-inset-bottom));
+    transform: translate(-50%, 16px);
+    max-width: calc(100vw - 32px);
+    background: var(--toast-bg);
+    color: var(--toast-text);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.35;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 200;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { background: #C62828; color: #FFFFFF; }
+  .toast.ok { background: #1B5E20; color: #FFFFFF; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="appbar">
+    <h1>门禁卡</h1>
+    <div class="appbar-actions">
+      <button id="refreshBtn" class="nav-icon-btn" aria-label="刷新" onclick="refresh(true)">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <polyline points="21 3 21 9 15 9"/>
+        </svg>
+      </button>
+      <button id="addBtn" class="nav-icon-btn" aria-label="添加门禁卡" onclick="openSheet()">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <section id="cardHero" class="hero-section"></section>
+
+    <section class="cards-section">
+      <div class="section-head">
+        <span class="section-title">我的门禁卡</span>
+        <span id="cardCount" class="section-count"></span>
+      </div>
+      <div id="cardList" class="inset-group">
+        <div class="list-empty">加载中…</div>
+      </div>
+    </section>
+  </main>
+
+  <details class="adv">
+    <summary>
+      <span>底层配置状态</span>
+      <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="9 18 15 12 9 6"/>
+      </svg>
+    </summary>
+    <div class="adv-body">
+      <pre id="confBox">读取中…</pre>
+    </div>
+  </details>
+</div>
+
+<!-- iOS Sheet Presentation -->
+<div id="addSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="添加门禁卡" onclick="onBackdropClick(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-grabber"></div>
+
+    <!-- Form View -->
+    <div id="formView" class="form-view">
+      <div class="sheet-nav">
+        <button type="button" class="sheet-nav-btn left" onclick="closeSheet()">取消</button>
+        <h2 class="sheet-nav-title">添加门禁卡</h2>
+        <button type="button" id="saveTopBtn" class="sheet-nav-btn right" onclick="addCard()">保存</button>
+      </div>
+
+      <button type="button" class="scan-row" onclick="startScan()">
+        <div class="scan-row-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 8.5a6.5 6.5 0 0 1 0 7"/>
+            <path d="M10 6a10 10 0 0 1 0 12"/>
+            <path d="M14 3.5a13.5 13.5 0 0 1 0 17"/>
+          </svg>
+        </div>
+        <div class="scan-row-text">
+          <div class="scan-row-title">贴卡自动读取 UID</div>
+          <div class="scan-row-sub">12 秒内将实体门禁卡贴近手机背面</div>
+        </div>
+        <svg class="scan-row-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </button>
+
+      <div class="form-group">
+        <div class="form-cell">
+          <label for="cardName">名称</label>
+          <input id="cardName" placeholder="例如：小区大门" autocomplete="off">
+        </div>
+        <div id="uidCell" class="form-cell">
+          <label for="cardUid">UID</label>
+          <input id="cardUid" class="mono" placeholder="1A:2B:3C:4D" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+
+      <button type="button" id="saveBtn" class="primary-btn" onclick="addCard()">保存卡片</button>
+    </div>
+
+    <!-- iOS CoreNFC Ready-to-Scan View -->
+    <div id="scanView" class="scan-view view-hidden" aria-live="polite">
+      <div class="scan-head-title">准备扫描</div>
+      <div class="nfc-stage">
+        <div class="pulse-ring"></div>
+        <div class="pulse-ring"></div>
+        <div class="pulse-ring"></div>
+        <svg class="ring-progress" viewBox="0 0 168 168" aria-hidden="true">
+          <circle class="ring-track" cx="84" cy="84" r="78"/>
+          <circle id="ringFg" class="ring-fg" cx="84" cy="84" r="78" stroke-dasharray="490.09" stroke-dashoffset="0"/>
+        </svg>
+        <div class="nfc-art">
+          <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+            <rect x="10" y="20" width="22" height="30" rx="4" stroke="currentColor" stroke-width="2" opacity="0.45"/>
+            <line x1="17" y1="45" x2="25" y2="45" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+            <g class="card-approach">
+              <rect x="20" y="9" width="28" height="19" rx="3.2" fill="currentColor" opacity="0.16" stroke="currentColor" stroke-width="2"/>
+              <line x1="25" y1="15.5" x2="31" y2="15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M39.5 14a5.5 5.5 0 0 1 0 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M42.5 12a8.5 8.5 0 0 1 0 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.72"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div class="scan-copy">
+        <div class="scan-sub">将实体门禁卡贴近手机背面</div>
+        <div id="scanSec" class="scan-sec">剩余 12s</div>
+      </div>
+      <button type="button" class="scan-cancel-btn" onclick="cancelScan()">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+const SCRIPT = "/data/adb/modules/muneot_nfc_emu/muneot_nfc.sh";
+const RING_CIRCUMFERENCE = 2 * Math.PI * 78;
+const SCAN_TOTAL = 12;
+
+const PALETTES = [
+  "linear-gradient(135deg, #32363E 0%, #17191E 100%)",
+  "linear-gradient(135deg, #27453C 0%, #12231E 100%)",
+  "linear-gradient(135deg, #2A3C54 0%, #141E2C 100%)",
+  "linear-gradient(135deg, #47372D 0%, #201813 100%)",
+  "linear-gradient(135deg, #41344A 0%, #1D1622 100%)",
+];
+
+let toastTimer = null;
+let scanTimer = null;
+let scanToken = 0;
+
+const hasKsu = () => typeof window.ksu !== "undefined" && typeof window.ksu.exec === "function";
+
+function shQuote(s) {
+  return "'" + String(s).replace(/'/g, "'\\''") + "'";
+}
+
+function isPermError(r) {
+  if (!r) return false;
+  const text = (r.stderr || "") + "\n" + (r.stdout || "");
+  return r.errno === 13 || /permission denied|su:|not allowed|cannot run program/i.test(text);
+}
+
+function friendlyErr(r, fallback) {
+  if (isPermError(r)) {
+    return "请在 KernelSU 管理器 → 超级用户 中为「门禁卡」授予 Root 权限";
+  }
+  return ((r && (r.stderr || r.stdout)) || fallback).trim();
+}
+
+function execCmd(cmd) {
+  return new Promise((resolve, reject) => {
+    if (!hasKsu()) return reject("请在 KernelSU 管理器或「门禁卡」应用中打开");
+    const cb = "ksu_cb_" + Math.random().toString(36).slice(2);
+    window[cb] = (errno, stdout, stderr) => {
+      delete window[cb];
+      resolve({ errno, stdout: stdout || "", stderr: stderr || "" });
+    };
+    try {
+      window.ksu.exec(cmd, "{}", cb);
+    } catch (e) {
+      delete window[cb];
+      reject(String(e));
+    }
+  });
+}
+
+function showToast(text, kind, persist) {
+  const el = document.getElementById("toast");
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  el.textContent = text;
+  el.className = "toast show" + (kind ? " " + kind : "");
+  if (!persist) {
+    toastTimer = setTimeout(() => { el.classList.remove("show"); }, 3000);
+  }
+}
+
+function paletteFor(uid) {
+  const s = String(uid || "").toUpperCase();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return PALETTES[h % PALETTES.length];
+}
+
+function formatUid(u) {
+  return (u || "").replace(/(.{2})(?=.)/g, "$1:");
+}
+
+function formatUidSpaced(u) {
+  return (u || "").replace(/(.{2})(?=.)/g, "$1 ");
+}
+
+function byteLabel(u) {
+  const len = (u || "").length;
+  if (len === 14) return "7B";
+  if (len === 8) return "4B";
+  return "";
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function parseStatus(out) {
+  const lines = out.split(/\r?\n/);
+  let uid = "", mnt = "no", mode = "";
+  const conf = [], cards = [];
+  for (const l of lines) {
+    if (l.startsWith("ACTIVE_UID=")) uid = l.slice(11).trim().toUpperCase();
+    else if (l.startsWith("MOUNTED=")) mnt = l.slice(8).trim();
+    else if (l === "CORE_CONF_START") mode = "conf";
+    else if (l === "CORE_CONF_END") mode = "";
+    else if (l === "CARDS_START") mode = "cards";
+    else if (l === "CARDS_END") mode = "";
+    else if (mode === "conf") conf.push(l);
+    else if (mode === "cards" && l.includes("\t")) {
+      const idx = l.indexOf("\t");
+      const name = l.slice(0, idx);
+      const cuid = l.slice(idx + 1).trim().toUpperCase();
+      if (cuid) cards.push({ name, uid: cuid });
+    }
+  }
+  return { uid, mnt, conf: conf.join("\n"), cards };
+}
+
+function renderHero(st) {
+  const hero = document.getElementById("cardHero");
+  if (!st.uid) {
+    hero.innerHTML = `
+      <div class="hero-empty">
+        <div class="hero-empty-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="3"/>
+            <line x1="2" y1="10" x2="22" y2="10"/>
+          </svg>
+        </div>
+        <div class="hero-empty-copy">
+          <div class="hero-empty-title">当前为原厂随机 UID</div>
+          <div class="hero-empty-sub">添加或选择门禁卡以启用模拟</div>
+        </div>
+        <button class="hero-empty-btn" onclick="openSheet()">添加门禁卡</button>
+      </div>`;
+    return;
+  }
+
+  const matched = st.cards.find(c => c.uid === st.uid);
+  const title = matched ? matched.name : "门禁卡";
+  const bg = paletteFor(st.uid);
+  const bl = byteLabel(st.uid);
+  const mntOk = st.mnt === "yes";
+
+  hero.innerHTML = `
+    <div class="hero-card" style="background:${bg};">
+      <div class="hero-top">
+        <span class="hero-status"><span class="live-dot"></span>刷卡中</span>
+        <span class="hero-nfc">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <path d="M8.5 9a5 5 0 0 1 0 6"/>
+            <path d="M12 6.5a8.5 8.5 0 0 1 0 11"/>
+            <path d="M15.5 4a12 12 0 0 1 0 16"/>
+          </svg>
+        </span>
+      </div>
+      <div class="hero-mid">
+        <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true">
+          <rect x="0.75" y="0.75" width="32.5" height="22.5" rx="4.5" stroke="rgba(255,255,255,0.48)" stroke-width="1.2"/>
+          <line x1="11" y1="1" x2="11" y2="23" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+          <line x1="23" y1="1" x2="23" y2="23" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+          <line x1="1" y1="12" x2="33" y2="12" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+        </svg>
+        ${bl ? `<span class="hero-bytes">${bl}</span>` : ""}
+      </div>
+      <div class="hero-bottom">
+        <div class="hero-name">${escapeHtml(title)}</div>
+        <div class="hero-uid">${escapeHtml(formatUidSpaced(st.uid))}</div>
+      </div>
+    </div>
+    <div class="inset-group">
+      <div class="hero-status-row">
+        <span class="hero-bar-state ${mntOk ? "on" : ""}">
+          <span class="hero-bar-dot"></span>${mntOk ? "已挂载生效" : "等待挂载"}
+        </span>
+        <button class="ios-text-btn" onclick="restore()">恢复随机 UID</button>
+      </div>
+    </div>`;
+}
+
+function renderList(st) {
+  const countEl = document.getElementById("cardCount");
+  const listEl = document.getElementById("cardList");
+  countEl.textContent = st.cards.length ? `${st.cards.length} 张` : "";
+
+  if (!st.cards.length) {
+    listEl.innerHTML = `<div class="list-empty">还没有保存的门禁卡，轻点右上角 + 添加</div>`;
+    return;
+  }
+
+  listEl.innerHTML = st.cards.map(c => {
+    const active = st.uid === c.uid;
+    const bg = paletteFor(c.uid);
+    return `<div class="list-row">
+      <div class="mini-card" style="background:${bg};"></div>
+      <div class="row-meta">
+        <div class="row-name">${escapeHtml(c.name)}</div>
+        <div class="row-uid">${escapeHtml(formatUidSpaced(c.uid))}</div>
+      </div>
+      <div class="row-actions">
+        <button class="pill-btn ${active ? "active" : ""}" data-action="${active ? "" : "apply"}" data-uid="${escapeHtml(c.uid)}">
+          <span class="pill-face">${active ? "使用中" : "启用"}</span>
+        </button>
+        <button class="del-btn" aria-label="删除" data-action="del" data-uid="${escapeHtml(c.uid)}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/>
+            <path d="M14 11v6"/>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+          </svg>
+        </button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+document.getElementById("cardList").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const action = btn.getAttribute("data-action");
+  const uid = btn.getAttribute("data-uid");
+  if (!action || !uid) return;
+  if (action === "apply") applyUid(uid);
+  else if (action === "del") delCard(uid);
+});
+
+async function refresh(manual) {
+  const rBtn = document.getElementById("refreshBtn");
+  if (manual) rBtn.classList.add("spinning");
+  try {
+    const r = await execCmd(`sh ${SCRIPT} status`);
+    if (r.errno !== 0) {
+      const msg = friendlyErr(r, "读取状态失败");
+      renderHero({ uid: "", mnt: "no", cards: [] });
+      document.getElementById("cardList").innerHTML = `<div class="list-empty">${escapeHtml(msg)}</div>`;
+      document.getElementById("confBox").textContent = msg;
+      showToast(msg, "err");
+      return;
+    }
+    const st = parseStatus(r.stdout);
+    renderHero(st);
+    renderList(st);
+    document.getElementById("confBox").textContent = st.conf || "(空)";
+    if (manual) showToast("已刷新");
+  } catch (e) {
+    renderHero({ uid: "", mnt: "no", cards: [] });
+    document.getElementById("cardList").innerHTML = `<div class="list-empty">${escapeHtml(String(e))}</div>`;
+    document.getElementById("confBox").textContent = String(e);
+    showToast(String(e), "err");
+  } finally {
+    if (manual) rBtn.classList.remove("spinning");
+  }
+}
+
+/* iOS Sheet Controls */
+function showFormView() {
+  document.getElementById("scanView").classList.add("view-hidden");
+  document.getElementById("formView").classList.remove("view-hidden");
+}
+
+function showScanView() {
+  document.getElementById("formView").classList.add("view-hidden");
+  document.getElementById("scanView").classList.remove("view-hidden");
+}
+
+function openSheet() {
+  stopScanTimer();
+  scanToken++;
+  showFormView();
+  document.getElementById("addSheet").classList.add("open");
+}
+
+function closeSheet() {
+  stopScanTimer();
+  scanToken++;
+  document.getElementById("addSheet").classList.remove("open");
+  setTimeout(showFormView, 220);
+}
+
+window.closeSheet = closeSheet;
+window.isSheetOpen = () => document.getElementById("addSheet").classList.contains("open");
+
+function onBackdropClick(e) {
+  if (e.target === e.currentTarget) closeSheet();
+}
+
+function stopScanTimer() {
+  if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+}
+
+function setRingProgress(left) {
+  const fg = document.getElementById("ringFg");
+  const ratio = Math.max(0, Math.min(1, left / SCAN_TOTAL));
+  fg.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+}
+
+function cancelScan() {
+  stopScanTimer();
+  scanToken++;
+  showFormView();
+}
+
+async function startScan() {
+  stopScanTimer();
+  const token = ++scanToken;
+  let left = SCAN_TOTAL;
+  const secEl = document.getElementById("scanSec");
+  const fg = document.getElementById("ringFg");
+
+  fg.style.transition = "none";
+  fg.setAttribute("stroke-dasharray", String(RING_CIRCUMFERENCE));
+  setRingProgress(SCAN_TOTAL);
+  secEl.textContent = `剩余 ${left}s`;
+  showScanView();
+
+  requestAnimationFrame(() => {
+    fg.style.transition = "stroke-dashoffset 0.95s linear";
+    setRingProgress(SCAN_TOTAL - 1);
+  });
+
+  scanTimer = setInterval(() => {
+    if (token !== scanToken) return;
+    left = Math.max(1, left - 1);
+    secEl.textContent = `剩余 ${left}s`;
+    setRingProgress(Math.max(0, left - 1));
+  }, 1000);
+
+  try {
+    const r = await execCmd(`sh ${SCRIPT} scan ${SCAN_TOTAL}`);
+    if (token !== scanToken) return;
+    stopScanTimer();
+    showFormView();
+    if (r.errno !== 0) {
+      showToast(friendlyErr(r, "未检测到卡片，请重试"), "err");
+      return;
+    }
+    const m = r.stdout.match(/SCANNED_UID=([0-9A-Fa-f]{8,14})/);
+    if (!m) {
+      showToast("未解析到有效 UID，请重试", "err");
+      return;
+    }
+    const uidInput = document.getElementById("cardUid");
+    const uidCell = document.getElementById("uidCell");
+    uidInput.value = formatUid(m[1].toUpperCase());
+    uidCell.classList.remove("uid-flash");
+    void uidCell.offsetWidth;
+    uidCell.classList.add("uid-flash");
+    setTimeout(() => uidCell.classList.remove("uid-flash"), 1400);
+    document.getElementById("cardName").focus();
+    showToast("已读取 UID，填个名字保存即可", "ok");
+  } catch (e) {
+    if (token !== scanToken) return;
+    stopScanTimer();
+    showFormView();
+    showToast(String(e), "err");
+  }
+}
+
+async function addCard() {
+  const name = document.getElementById("cardName").value.trim();
+  const uid = document.getElementById("cardUid").value.trim();
+  if (!name || !uid) return showToast("请填写卡片名称和 UID", "err");
+  const btn = document.getElementById("saveBtn");
+  const topBtn = document.getElementById("saveTopBtn");
+  btn.disabled = true;
+  topBtn.disabled = true;
+  try {
+    const r = await execCmd(`sh ${SCRIPT} add ${shQuote(name)} ${shQuote(uid)}`);
+    if (r.errno !== 0) {
+      showToast(friendlyErr(r, "保存失败"), "err");
+      return;
+    }
+    document.getElementById("cardName").value = "";
+    document.getElementById("cardUid").value = "";
+    closeSheet();
+    showToast("已保存卡片", "ok");
+    refresh(false);
+  } catch (e) {
+    showToast(String(e), "err");
+  } finally {
+    btn.disabled = false;
+    topBtn.disabled = false;
+  }
+}
+
+async function applyUid(uid) {
+  showToast("正在切换 UID 并重启 NFC 服务…", "", true);
+  try {
+    const r = await execCmd(`sh ${SCRIPT} apply ${shQuote(uid)}`);
+    if (r.errno !== 0) {
+      showToast(friendlyErr(r, "切换失败"), "err");
+      return;
+    }
+    showToast("模拟已激活：" + formatUid(uid), "ok");
+    refresh(false);
+  } catch (e) {
+    showToast(String(e), "err");
+  }
+}
+
+async function delCard(uid) {
+  try {
+    const r = await execCmd(`sh ${SCRIPT} del ${shQuote(uid)}`);
+    if (r.errno !== 0) {
+      showToast(friendlyErr(r, "删除失败"), "err");
+      return;
+    }
+    showToast("已删除卡片");
+    refresh(false);
+  } catch (e) {
+    showToast(String(e), "err");
+  }
+}
+
+async function restore() {
+  showToast("正在恢复原厂随机 UID…", "", true);
+  try {
+    const r = await execCmd(`sh ${SCRIPT} restore`);
+    if (r.errno !== 0) {
+      showToast(friendlyErr(r, "恢复失败"), "err");
+      return;
+    }
+    showToast("已恢复原厂随机 UID", "ok");
+    refresh(false);
+  } catch (e) {
+    showToast(String(e), "err");
+  }
+}
+
+refresh(false);
+</script>
+</body>
+</html>

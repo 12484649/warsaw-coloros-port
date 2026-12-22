@@ -1,0 +1,253 @@
+#!/system/bin/sh
+# MuneotOS native scheduler & near-de-thermalize daemon (derived from LOVE_HP V2.0-Stable)
+# Runs under SELinux=Enforcing without Root/Scene/mount--bind/chattr+i.
+# Automatically yields if the user installs the standalone love_hp_8elite KSU module.
+
+if [ -d /data/adb/modules/love_hp_8elite ] && [ ! -e /data/adb/modules/love_hp_8elite/disable ]; then
+    exit 0
+fi
+
+set_if() {
+    val="$1"
+    path="$2"
+    if [ -e "$path" ]; then
+        printf '%s\n' "$val" > "$path" 2>/dev/null || true
+    fi
+}
+
+lock_if() {
+    val="$1"
+    path="$2"
+    if [ -f "$path" ]; then
+        chmod 0644 "$path" 2>/dev/null || true
+        printf '%s\n' "$val" > "$path" 2>/dev/null || true
+        chmod 0444 "$path" 2>/dev/null || true
+    fi
+}
+
+read_val() {
+    _rv=""
+    [ -r "$1" ] || return 1
+    IFS= read -r _rv < "$1" 2>/dev/null || return 1
+    _rv="${_rv%% *}"
+    printf '%s' "$_rv"
+}
+
+get_c_min() {
+    _out=""
+    for _p in /sys/devices/system/cpu/cpufreq/policy*/cpuinfo_min_freq; do
+        if [ -r "$_p" ]; then
+            _v=""
+            IFS= read -r _v < "$_p" 2>/dev/null || continue
+            if [ -z "$_out" ]; then
+                _out="$_v"
+            else
+                _out="$_out $_v"
+            fi
+        fi
+    done
+    printf '%s' "$_out"
+}
+
+apply_boot_tuning() {
+    # 1. Disable WALT adaptive low/high pulse locking
+    for c in 0 6; do
+        lock_if 0 "/sys/devices/system/cpu/cpufreq/policy${c}/walt/adaptive_high_freq"
+        lock_if 0 "/sys/devices/system/cpu/cpufreq/policy${c}/walt/adaptive_low_freq"
+    done
+    set_if 1024 /proc/sys/kernel/sched_util_clamp_max
+
+    # 2. Release thermal_message CPU limits & raise nolimit threshold (49.5C)
+    T_MSG="/sys/class/thermal/thermal_message"
+    if [ -f "$T_MSG/cpu_limits" ]; then
+        chmod 0664 "$T_MSG/cpu_limits" 2>/dev/null || true
+        for i in 0 1 2 3 4 5 6 7; do
+            _mf="/sys/devices/system/cpu/cpu${i}/cpufreq/cpuinfo_max_freq"
+            if [ -r "$_mf" ]; then
+                _maxf=""
+                IFS= read -r _maxf < "$_mf" 2>/dev/null || continue
+                echo "cpu${i} ${_maxf}" > "$T_MSG/cpu_limits" 2>/dev/null || true
+            fi
+        done
+        chmod 0444 "$T_MSG/cpu_limits" 2>/dev/null || true
+    fi
+    set_if 0 "$T_MSG/temp_state"
+    set_if 0 "$T_MSG/market_download_limit"
+    set_if 49500 "$T_MSG/cpu_nolimit_temp"
+
+    # 3. perfmgr & core_ctl tuning
+    lock_if 1 /sys/module/perfmgr/parameters/load_scaling_y
+    set_if 0 /sys/module/perfmgr/parameters/force_stask_to_big
+    set_if 0 /sys/module/perfmgr/parameters/cluaff_control
+
+    if [ -d /sys/devices/system/cpu/cpu6/core_ctl ]; then
+        set_if "88 88" /sys/devices/system/cpu/cpu6/core_ctl/busy_up_thres
+        set_if "62 62" /sys/devices/system/cpu/cpu6/core_ctl/busy_down_thres
+        set_if 16 /sys/devices/system/cpu/cpu6/core_ctl/offline_delay_ms
+    fi
+
+    # 4. Clean Xiaomi migt / metis / mi_game interference (safe existence-guarded)
+    if [ -d /proc/mi_display ]; then
+        _cmin="$(get_c_min)"
+        for dir in /sys/module/migt/parameters /sys/module/metis/parameters /proc/sys/migt /sys/class/misc/migt /sys/module/mi_game/parameters; do
+            [ -d "$dir" ] || continue
+            for fpath in "$dir"/*; do
+                [ -e "$fpath" ] || continue
+                file="${fpath##*/}"
+                case "$file" in
+                    add_*)
+                        chmod 0444 "$fpath" 2>/dev/null || true
+                        ;;
+                    glk_maxfreq|game_minfreq_limit|game_maxfreq_limit)
+                        lock_if "0 0 0" "$fpath"
+                        ;;
+                    min_cluster_freqs|user_min_freq)
+                        lock_if "0,0,0" "$fpath"
+                        ;;
+                    glk_minfreq)
+                        [ -n "$_cmin" ] && lock_if "$_cmin" "$fpath"
+                        ;;
+                    migt_ceiling_freq|migt_freq)
+                        lock_if "0:0 1:0 2:0 3:0 4:0 5:0 6:0 7:0" "$fpath"
+                        ;;
+                    glk_fbreak_enable|force_cluster_sched_enable|glk_freq_limit_start|glk_freq_limit_walt|thermal_break_enable|is_break_enable|mi_freq_enable|force_stask_to_big|freq_break_enable|enable_pkg_monitor|flt_enable_other|flt_in_frame_enable|cluaff_control|override_schedboost_in_coldstart|metis_schlat_enable|limit_bgtask_sched|choose_cpu_exclusive_enable|frame_boost_enable|flt_deq_ajust_enable|flt_preboost_enable|flt_wakeup_enable)
+                        lock_if 0 "$fpath"
+                        ;;
+                    mi_fboost_enable)
+                        set_if 1 "$fpath"
+                        ;;
+                    render_prefer_cluster|vip_prefer_cluster|stask_prefer_cluster|ip_prefer_cluster)
+                        lock_if -1 "$fpath"
+                        ;;
+                    glk_disable|affinity_only|force_reset_runtime|reset_clus_affinity_uidlist|reset_rebind_task|clean_user_group)
+                        lock_if 1 "$fpath"
+                        ;;
+                    flt_preboost_cluster_enable)
+                        lock_if "0,0" "$fpath"
+                        ;;
+                    flt_cal_freq_enable|flt_in_frame_enable_cluster)
+                        lock_if "0,0,0,0" "$fpath"
+                        ;;
+                esac
+            done
+        done
+    fi
+
+    # 5. WALT scheduler knobs & smart_freq IPC levels
+    set_if 99 /proc/sys/walt/walt_rtg_cfs_boost_prio
+    set_if 1 /proc/sys/walt/sched_pipeline_util_thres
+    set_if 1 /proc/sys/walt/walt_low_latency_task_threshold
+    set_if 1 /proc/sys/walt/sched_conservative_pl
+    set_if 0 /proc/sys/walt/sched_boost
+    set_if 1 /proc/sys/walt/sched_disable_mvp_thres
+    set_if "libunity.so, libfb.so" /proc/sys/walt/sched_lib_name
+    set_if "UnityMain" /proc/sys/walt/sched_lib_task
+    set_if "2400000 2400000 2745600 2745600 2918400" /proc/sys/walt/cluster0/smart_freq/ipc_freq_levels
+    set_if "3513600 3801600 3801600 4089600 4089600" /proc/sys/walt/cluster1/smart_freq/ipc_freq_levels
+}
+
+# Adaptive screen-on/off loop (from hp_adaptive.sh)
+BACKLIGHT_NODE="/sys/class/backlight/panel0-backlight/brightness"
+C0_MIN="/sys/devices/system/cpu/cpu0/core_ctl/min_cpus"
+C0_MAX="/sys/devices/system/cpu/cpu0/core_ctl/max_cpus"
+C6_MIN="/sys/devices/system/cpu/cpu6/core_ctl/min_cpus"
+C6_MAX="/sys/devices/system/cpu/cpu6/core_ctl/max_cpus"
+WALT_UP0="/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us"
+WALT_DN0="/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us"
+WALT_UP6="/sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us"
+WALT_DN6="/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us"
+SCHED_BOOST="/proc/sys/walt/sched_boost"
+CONS_PL="/proc/sys/walt/sched_conservative_pl"
+T_MSG="/sys/class/thermal/thermal_message"
+
+fix_core_ctl_pair() {
+    _minf="$1"
+    _maxf="$2"
+    [ -r "$_minf" ] && [ -r "$_maxf" ] || return 0
+    _mn="$(read_val "$_minf")" || return 0
+    _mx="$(read_val "$_maxf")" || return 0
+    case "$_mn" in ''|*[!0-9]*) return 0 ;; esac
+    case "$_mx" in ''|*[!0-9]*) return 0 ;; esac
+    if [ "$_mn" -gt "$_mx" ] 2>/dev/null; then
+        chmod 0644 "$_minf" 2>/dev/null || true
+        printf '%s\n' "$_mx" > "$_minf" 2>/dev/null || true
+        chmod 0444 "$_minf" 2>/dev/null || true
+    fi
+}
+
+is_screen_on() {
+    if [ -r "$BACKLIGHT_NODE" ]; then
+        _b=""
+        if IFS= read -r _b < "$BACKLIGHT_NODE" 2>/dev/null; then
+            _b="${_b%% *}"
+            case "$_b" in
+                0) return 1 ;;
+                *[0-9]*) [ "$_b" -gt 0 ] 2>/dev/null && return 0 ;;
+            esac
+        fi
+    fi
+    return 0
+}
+
+apply_boot_tuning
+
+LAST_SCREEN=""
+ORIG_MAX_6=""
+ORIG_MIN_6=""
+ORIG_UP_0=""
+ORIG_UP_6=""
+ORIG_BOOST=""
+
+while :; do
+    if [ -d /data/adb/modules/love_hp_8elite ] && [ ! -e /data/adb/modules/love_hp_8elite/disable ]; then
+        exit 0
+    fi
+
+    if is_screen_on; then
+        if [ "$LAST_SCREEN" = "off" ]; then
+            if [ -n "$ORIG_MAX_6" ] && [ -e "$C6_MAX" ]; then
+                chmod 0644 "$C6_MIN" "$C6_MAX" 2>/dev/null || true
+                printf '%s\n' "$ORIG_MAX_6" > "$C6_MAX" 2>/dev/null || true
+                [ -n "$ORIG_MIN_6" ] && printf '%s\n' "$ORIG_MIN_6" > "$C6_MIN" 2>/dev/null || true
+            fi
+            [ -n "$ORIG_UP_0" ] && set_if "$ORIG_UP_0" "$WALT_UP0"
+            [ -n "$ORIG_UP_6" ] && set_if "$ORIG_UP_6" "$WALT_UP6"
+            [ -n "$ORIG_BOOST" ] && set_if "$ORIG_BOOST" "$SCHED_BOOST"
+        fi
+        fix_core_ctl_pair "$C0_MIN" "$C0_MAX"
+        fix_core_ctl_pair "$C6_MIN" "$C6_MAX"
+        set_if 1 "$CONS_PL"
+        set_if 3000 "$WALT_UP0"
+        set_if 500 "$WALT_DN0"
+        set_if 6000 "$WALT_UP6"
+        set_if 500 "$WALT_DN6"
+        set_if 0 "$SCHED_BOOST"
+        set_if 0 "$T_MSG/temp_state"
+        set_if 49500 "$T_MSG/cpu_nolimit_temp"
+        if [ -d /sys/devices/system/cpu/cpu6/core_ctl ]; then
+            set_if "88 88" /sys/devices/system/cpu/cpu6/core_ctl/busy_up_thres
+            set_if "62 62" /sys/devices/system/cpu/cpu6/core_ctl/busy_down_thres
+            set_if 16 /sys/devices/system/cpu/cpu6/core_ctl/offline_delay_ms
+        fi
+        LAST_SCREEN="on"
+        sleep 8
+    else
+        if [ "$LAST_SCREEN" != "off" ]; then
+            ORIG_MAX_6="$(read_val "$C6_MAX" 2>/dev/null || true)"
+            ORIG_MIN_6="$(read_val "$C6_MIN" 2>/dev/null || true)"
+            ORIG_UP_0="$(read_val "$WALT_UP0" 2>/dev/null || true)"
+            ORIG_UP_6="$(read_val "$WALT_UP6" 2>/dev/null || true)"
+            ORIG_BOOST="$(read_val "$SCHED_BOOST" 2>/dev/null || true)"
+            if [ -e "$C6_MIN" ] && [ -e "$C6_MAX" ]; then
+                chmod 0644 "$C6_MIN" "$C6_MAX" 2>/dev/null || true
+                printf '0\n' > "$C6_MIN" 2>/dev/null || true
+                printf '0\n' > "$C6_MAX" 2>/dev/null || true
+            fi
+            set_if 10000 "$WALT_UP0"
+            set_if 16000 "$WALT_UP6"
+            set_if 0 "$SCHED_BOOST"
+        fi
+        LAST_SCREEN="off"
+        sleep 30
+    fi
+done

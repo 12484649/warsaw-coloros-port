@@ -1,0 +1,6 @@
+id=muneot_nfc_emu
+name=MuneotOS 门禁卡模拟 (NFC UID 模拟器)
+version=v1.4
+versionCode=5
+author=MuneotOS
+description=原创硬件级 NXP NFC 静态 UID 门禁卡模拟器（分发版）：内置桌面「门禁卡」App、贴卡自动扫描 UID、KernelSU WebUI、多卡保存与热切换免重启（兼容只读 /odm EROFS）

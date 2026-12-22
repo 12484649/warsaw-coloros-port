@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fan_configs version="20260804">
+    <!-- 8 档体系（2026-11-29 第 4 版改）：UI 无级滑条本身就是 0-8 档设计。
+         原 Ace7 20 档配置使滑条最大(8)只对应 40% PWM（stage59 注释记录的同款坑）；
+         本配置全策略缩放到 8 档，原生服务自动启用 8 档 PWM 表
+         {0,12,25,37,50,62,74,87,99}%，滑条全程 0-99%。 -->
+    <!-- Strategies Related to Single Scene #### START -->
+    <strategy name="PocketMode" smart_shifting="false">
+        <speed_level>0</speed_level>
+    </strategy>
+    <strategy name="TelephonyInHeld" smart_shifting="false">
+        <speed_level>0</speed_level>
+    </strategy>
+    <strategy name="SuperPowerSaving" smart_shifting="false">
+        <speed_level>0</speed_level>
+    </strategy>
+    <strategy name="KeyguardLocked" smart_shifting="false">
+        <speed_level>1</speed_level>
+    </strategy>
+    <strategy name="HighPerformance" smart_shifting="false">
+        <speed_level>8</speed_level>
+    </strategy>
+    <strategy name="SuperCharging" smart_shifting="true">
+        <speed_level thermal_level="-1">2</speed_level>
+        <speed_level thermal_level="0">2</speed_level>
+        <speed_level thermal_level="1">2</speed_level>
+        <speed_level thermal_level="2">2</speed_level>
+        <speed_level thermal_level="3">2</speed_level>
+        <speed_level thermal_level="4">4</speed_level>
+        <speed_level thermal_level="5">6</speed_level>
+        <speed_level thermal_level="6">7</speed_level>
+        <speed_level thermal_level="7">7</speed_level>
+        <speed_level thermal_level="8">7</speed_level>
+        <speed_level thermal_level="9">7</speed_level>
+        <speed_level thermal_level="10">7</speed_level>
+        <speed_level thermal_level="11">7</speed_level>
+        <speed_level thermal_level="12">7</speed_level>
+        <speed_level thermal_level="13">7</speed_level>
+        <speed_level thermal_level="14">7</speed_level>
+        <speed_level thermal_level="15">7</speed_level>
+        <speed_level thermal_level="16">7</speed_level>
+        <speed_level thermal_level="17">7</speed_level>
+        <speed_level thermal_level="18">7</speed_level>
+        <speed_level thermal_level="19">7</speed_level>
+    </strategy>
+    <!-- Strategies Related to Single Scene ###### END -->
+
+    <!-- 2026-12-05 补：GamingMode/RiderMode/RiderModeWithHBM/ChargeInGame 原配置缺失。
+         缺失时 ConfigParser 不给 Strategy 装实例，exsystemservice 的对应场景（含观察者）
+         根本不初始化 —— 表现为"启动游戏时自启动"开关无效、无任何场景日志。 -->
+    <strategy name="GamingMode" smart_shifting="true">
+        <speed_level thermal_level="-1">6</speed_level>
+        <speed_level thermal_level="0">6</speed_level>
+        <speed_level thermal_level="1">6</speed_level>
+        <speed_level thermal_level="2">6</speed_level>
+        <speed_level thermal_level="3">7</speed_level>
+        <speed_level thermal_level="4">7</speed_level>
+        <speed_level thermal_level="5">7</speed_level>
+        <speed_level thermal_level="6">8</speed_level>
+        <speed_level thermal_level="7">8</speed_level>
+        <speed_level thermal_level="8">8</speed_level>
+        <speed_level thermal_level="9">8</speed_level>
+        <speed_level thermal_level="10">8</speed_level>
+        <speed_level thermal_level="11">8</speed_level>
+        <speed_level thermal_level="12">8</speed_level>
+        <speed_level thermal_level="13">8</speed_level>
+        <speed_level thermal_level="14">8</speed_level>
+        <speed_level thermal_level="15">8</speed_level>
+        <speed_level thermal_level="16">8</speed_level>
+        <speed_level thermal_level="17">8</speed_level>
+        <speed_level thermal_level="18">8</speed_level>
+        <speed_level thermal_level="19">8</speed_level>
+    </strategy>
+    <strategy name="RiderMode" smart_shifting="false">
+        <speed_level>8</speed_level>
+    </strategy>
+    <strategy name="RiderModeWithHBM" smart_shifting="false">
+        <speed_level>8</speed_level>
+    </strategy>
+    <strategy name="ChargeInGame" smart_shifting="true">
+        <speed_level thermal_level="-1">7</speed_level>
+        <speed_level thermal_level="0">7</speed_level>
+        <speed_level thermal_level="1">7</speed_level>
+        <speed_level thermal_level="2">7</speed_level>
+        <speed_level thermal_level="3">8</speed_level>
+        <speed_level thermal_level="4">8</speed_level>
+        <speed_level thermal_level="5">8</speed_level>
+        <speed_level thermal_level="6">8</speed_level>
+        <speed_level thermal_level="7">8</speed_level>
+        <speed_level thermal_level="8">8</speed_level>
+        <speed_level thermal_level="9">8</speed_level>
+        <speed_level thermal_level="10">8</speed_level>
+        <speed_level thermal_level="11">8</speed_level>
+        <speed_level thermal_level="12">8</speed_level>
+        <speed_level thermal_level="13">8</speed_level>
+        <speed_level thermal_level="14">8</speed_level>
+        <speed_level thermal_level="15">8</speed_level>
+        <speed_level thermal_level="16">8</speed_level>
+        <speed_level thermal_level="17">8</speed_level>
+        <speed_level thermal_level="18">8</speed_level>
+        <speed_level thermal_level="19">8</speed_level>
+    </strategy>
+    <!-- Strategies Related to Multiple Scenes # START -->
+    <strategy name="ChargeWhileKeyguardLocked" smart_shifting="false">
+        <speed_level>5</speed_level>
+    </strategy>
+    <strategy name="NoiseReduction" smart_shifting="false">
+        <speed_level>0</speed_level>
+    </strategy>
+    <!-- Strategies Related to Multiple Scenes ### END -->
+
+    <!-- Independent Strategies ################ START -->
+    <strategy name="ShutDown" smart_shifting="false">
+        <speed_level>0</speed_level>
+    </strategy>
+    <strategy name="SilenceMode" smart_shifting="false">
+        <speed_level>2</speed_level>
+    </strategy>
+    <strategy name="BalanceMode" smart_shifting="false">
+        <speed_level>7</speed_level>
+    </strategy>
+    <strategy name="FullSpeed" smart_shifting="false">
+        <speed_level>8</speed_level>
+    </strategy>
+    <!-- Independent Strategies ################## END -->
+
+    <!-- Common: 常驻兜底策略（保持 2026-11-29 第 4 版引入的 Common 块，
+         曲线按 pwm 等值从 20 档缩放：30%→25%、40%→37%、50%→50%、70%→74%、85%→87%、99%→99%） -->
+    <strategy name="Common" smart_shifting="true">
+        <speed_level thermal_level="-1">2</speed_level>
+        <speed_level thermal_level="0">2</speed_level>
+        <speed_level thermal_level="1">2</speed_level>
+        <speed_level thermal_level="2">2</speed_level>
+        <speed_level thermal_level="3">2</speed_level>
+        <speed_level thermal_level="4">3</speed_level>
+        <speed_level thermal_level="5">4</speed_level>
+        <speed_level thermal_level="6">6</speed_level>
+        <speed_level thermal_level="7">7</speed_level>
+        <speed_level thermal_level="8">8</speed_level>
+        <speed_level thermal_level="9">8</speed_level>
+        <speed_level thermal_level="10">8</speed_level>
+        <speed_level thermal_level="11">8</speed_level>
+        <speed_level thermal_level="12">8</speed_level>
+        <speed_level thermal_level="13">8</speed_level>
+        <speed_level thermal_level="14">8</speed_level>
+        <speed_level thermal_level="15">8</speed_level>
+        <speed_level thermal_level="16">8</speed_level>
+        <speed_level thermal_level="17">8</speed_level>
+        <speed_level thermal_level="18">8</speed_level>
+        <speed_level thermal_level="19">8</speed_level>
+    </strategy>
+</fan_configs>
