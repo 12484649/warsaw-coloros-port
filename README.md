@@ -1,105 +1,111 @@
 <div align="center">
 
-# MuneotOS V2.0.0 · 红米 K90 Ultra ColorOS 17 移植工程
+# MuneotOS V2.0.0 · ColorOS 17 for Redmi K90 Ultra (`warsaw`)
 
-**Redmi K90 Ultra（`warsaw`）× OnePlus Ace 6（`PLQ110`）开源移植仓库**
+**Language**: **English** | [简体中文](./README.zh-CN.md)
 
-[![适配机型](https://img.shields.io/badge/%E9%80%82%E9%85%8D%E6%9C%BA%E5%9E%8B-%E7%BA%A2%E7%B1%B3%20K90%20Ultra%20(warsaw)-ff6900?style=flat-square)](#设备参数对比)
-[![处理器](https://img.shields.io/badge/%E5%A4%84%E7%90%86%E5%99%A8-%E9%AA%81%E9%BE%99%208%20Elite%20(SM8750)-3b82f6?style=flat-square)](#设备参数对比)
-[![移植底包](https://img.shields.io/badge/%E7%A7%BB%E6%A4%8D%E5%BA%95%E5%8C%85-ColorOS%2017%20%2F%20Android%2017-22c55e?style=flat-square)](#设备参数对比)
-[![原厂底层](https://img.shields.io/badge/%E5%8E%9F%E5%8E%82%E5%BA%95%E5%B1%82-HyperOS%204%20OS4.0.8.0-64748b?style=flat-square)](#核心架构)
-[![当前状态](https://img.shields.io/badge/%E5%BD%93%E5%89%8D%E7%8A%B6%E6%80%81-%E6%97%A5%E5%B8%B8%E5%8F%AF%E7%94%A8%20(V2.0.0)-10b981?style=flat-square)](#核心适配与修复清单)
-[![开源协议](https://img.shields.io/badge/%E5%BC%80%E6%BA%90%E5%8D%8F%E8%AE%AE-MIT-black?style=flat-square)](./LICENSE)
+*ColorOS 17.0.1.200 (Android 17 / SDK 37) ported from OnePlus Ace 6 (`PLQ110`) to Redmi K90 Ultra (`warsaw`, SM8750 / Snapdragon 8 Elite), running on stock HyperOS 4 `OS4.0.8.0.XHPCNXM` vendor / odm / kernel `6.6.118`.*
 
-*采用纯 `super` 虚拟 A/B 架构与原生硬件抽象层桥接方案，在完整保留红米 K90 Ultra 原厂底层固件与 `SELinux` 强制模式（`Enforcing`）的前提下，将一加 Ace 6 的 ColorOS 17 适配至日常可用水准，并开源全套构建脚本、原生桥接源码、字节码补丁与原创配套工具。*
+[![Device](https://img.shields.io/badge/Device-Redmi%20K90%20Ultra%20(warsaw)-ff6900?style=flat-square)](#device-comparison)
+[![SoC](https://img.shields.io/badge/SoC-SM8750%20%2F%20Snapdragon%208%20Elite-3b82f6?style=flat-square)](#device-comparison)
+[![Base](https://img.shields.io/badge/System-ColorOS%2017%20%2F%20Android%2017-22c55e?style=flat-square)](#core-architecture)
+[![Release](https://img.shields.io/badge/Release-v2.0.0-10b981?style=flat-square)](./CHANGELOG.md)
+[![License](https://img.shields.io/badge/License-MIT-black?style=flat-square)](./LICENSE)
+
+*Pure-super Virtual A/B architecture · `SELinux Enforcing` · `Widevine L1` · Clean non-root release by default · Dual-slot Skyward Recovery v5*
 
 </div>
 
 ---
 
-## 核心架构
+## Before Flashing
 
-- **纯 `super` 系统层替换**：完整保留 `warsaw` 原厂 `boot`、`init_boot`、`vendor_boot`、`dtbo`、`vendor`、`odm`、`modem` 及全部基带与底层固件分区，绝不混刷捐赠机底层固件。
-- **内嵌 `my_*` 分区架构**：针对小米分区表没有 `my_*` 挂载点的问题，将捐赠机的 `my_stock`、`my_product`、`my_region`、`my_manifest` 等扩展分区直接整合进重建的 `super.img`。
-- **安全与恢复基线**：保持 `vbmeta flags=3`、`SELinux` 强制模式（`Enforcing`），配套 **Skyward v5 双槽恢复模式**（`recovery_a` / `recovery_b`），支持线刷干净版（无 Root）与卡刷首刷包（`FIRST.zip`）/ 升级包（`UPDATE.zip`）。
-- **开源内容边界**：本仓库仅开源原创脚本、C / C++ / Java / Python / HTML 源码、补丁与技术文档，**不包含**闭源专有二进制文件（`.apk`、`.jar`、`.so`、底包镜像等）及签名私钥（`.jks`）。
+> Please read these safety requirements carefully before flashing any build:
+
+- **NEVER relock the Bootloader.** Relocking on a ported ROM will brick the device.
+- **Back up first:** Save your personal data and back up the critical device partitions **`modemst1` / `modemst2` / `fsg` / `fsc` / `persist`** before flashing.
+- **PC Flash (`Windows-Flash.bat`):**
+  - Mode **`Y`**: Full firmware flash + **wipes all user data** (clean install).
+  - Mode **`N`**: Flashes **`super` only** and keeps user data (in-place upgrade).
+- **Recovery Flash (Skyward Recovery v5):**
+  - **`FIRST.zip`** (first install): After flashing, **reboot back into Recovery and perform `Format Data`**.
+  - **`UPDATE.zip`** (upgrade): Flash directly, **keeps user data**.
+- **Scope:** Packages and scripts target **Redmi K90 Ultra (`warsaw`)** only. ROM packages are distributed outside GitHub (GitHub hosts source scripts, patches, native bridges, and documentation only).
 
 ---
 
-## 设备参数对比
+## Core Architecture
 
-| 项目 | 目标机（红米 K90 Ultra） | 捐赠机（一加 Ace 6） |
+- **Pure-`super` system replacement:** Keeps stock `warsaw` `boot`, `init_boot`, `vendor_boot`, `dtbo`, `vendor`, `odm`, `modem`, and kernel `6.6.118` (43 official low-level alignments) without mixing donor firmware.
+- **Embedded `my_*` partitions:** Repacks donor `my_stock`, `my_product`, `my_region`, `my_manifest`, etc. directly into `super.img` to fit Xiaomi's partition table.
+- **Security & recovery baseline:** Keeps `vbmeta flags=3`, `SELinux Enforcing`, `Widevine L1`, and non-root release builds by default; integrates self-built **Skyward Recovery v5** on both slots (`recovery_a` + `recovery_b`).
+- **Open-source contents:** Scripts, C / C++ / Java / Python / HTML source, bytecode patches, and documentation. See [`CHANGELOG.md`](./CHANGELOG.md) for the release history.
+
+---
+
+## Device Comparison
+
+| Item | Target (Redmi K90 Ultra) | Donor (OnePlus Ace 6) |
 | :--- | :--- | :--- |
-| 代号 / 型号 | `warsaw`（M332BF） | `PLQ110` |
-| 处理器 | 骁龙 8 Elite（`SM8750`） | 骁龙 8 Elite（`SM8750`） |
-| 底层 / 系统 | HyperOS 4 `OS4.0.8.0.XHPCNXM`（Android 17） | ColorOS `17.0.1.200(CN01)`（Android 17） |
-| 屏幕 | 6.83 英寸 `1280×2772` · 165Hz | 6.83 英寸 `1272×2800` · 165Hz |
-| 电池与充电 | 8550mAh · 100W 有线快充 | 7800mAh · 120W 有线快充 |
+| Codename / Model | `warsaw` (`M332BF`) | `PLQ110` |
+| SoC | Snapdragon 8 Elite (`SM8750`) | Snapdragon 8 Elite (`SM8750`) |
+| Base / OS | HyperOS 4 `OS4.0.8.0.XHPCNXM` (Android 17) | ColorOS `17.0.1.200(CN01)` (Android 17 / SDK 37) |
+| Display | 6.83" `1280×2772` · 165Hz | 6.83" `1272×2800` · 165Hz |
+| Battery & Charge | 8550mAh · 100W wired fast charge | 7800mAh · 120W wired fast charge |
 
 ---
 
-## 核心适配与修复清单
+## Highlights (V2.0.0 — 32 Fixes)
 
-### 1. 显示与触控
-- **触控桥接**：通过 [`native/warsaw_touch_bridge.c`](./native/warsaw_touch_bridge.c) 桥接 `warsaw` 原厂触控能力与 165Hz 刷新率策略。
-- **亮度曲线与自动亮度修复**：通过 [`scripts/patch_oplus_services_aod_bypass.py`](./scripts/patch_oplus_services_aod_bypass.py) 修补 `OplusDisplayBrightnessExponentModel.getBacklightFromBrightness(F)F`（`classes.dex @ 0x4e6d42`），避免亮度低于或等于息屏显示阈值（`AOD_BRIGHTNESS`）时绕过查表直接线性透传；配套 [`configs/displayconfig/`](./configs/displayconfig/) 与 [`app/MuneotOSAodOverlay/`](./app/MuneotOSAodOverlay/)。
-- **面板与关于本机**：提供 [`scripts/patch_panel_feature_217.py`](./scripts/patch_panel_feature_217.py) 与 [`app/MuneotOSAboutOverlay/`](./app/MuneotOSAboutOverlay/)；补全 `ro.product.cpuinfo` 与 `ro.product.oplus.cpuinfo` 属性，修复关于本机页面处理器显示为「高通8核」的问题，正确显示 `SM8750`。
+See [`CHANGELOG.md`](./CHANGELOG.md) for the categorized summary and [`README.zh-CN.md`](./README.zh-CN.md) for full Chinese technical notes.
 
-### 2. 生物识别与支付
-- **免 Root 微信指纹支付（Soter）**：提供字节码修补与校验工具链 [`scripts/patch_services_fp.py`](./scripts/patch_services_fp.py)、[`scripts/patch_oplus_services_fp.py`](./scripts/patch_oplus_services_fp.py)、[`scripts/verify_services_fp.py`](./scripts/verify_services_fp.py)，以及脱敏后的通用开发套件 [`tools/WeChat_Fingerprint_DevKit_Sanitized/`](./tools/WeChat_Fingerprint_DevKit_Sanitized/)。
-- **Zygisk 与人脸解锁适配**：包含 [`native/wechat_soter_zygisk.cpp`](./native/wechat_soter_zygisk.cpp) 与 [`configs/coolapk_fixes/facehal/`](./configs/coolapk_fixes/facehal/) 配置（闭源 `.so` 库已排除）。
+### 1. Display, Touch & AOD
+- **Touch & 165Hz bridge:** [`native/warsaw_touch_bridge.c`](./native/warsaw_touch_bridge.c) bridges stock `warsaw` touch and 165Hz refresh rate policies.
+- **Brightness curve & AOD fixes:** [`scripts/patch_oplus_services_aod_bypass.py`](./scripts/patch_oplus_services_aod_bypass.py) patches `OplusDisplayBrightnessExponentModel.getBacklightFromBrightness(F)F` (`classes.dex @ 0x4e6d42`) to prevent linear bypass below `AOD_BRIGHTNESS`; paired with [`configs/displayconfig/`](./configs/displayconfig/), [`app/MuneotOSAodOverlay/`](./app/MuneotOSAodOverlay/), and [`scripts/patch_panel_feature_217.py`](./scripts/patch_panel_feature_217.py).
+- **Wake gestures & About Phone:** Double-tap / raise to wake, Fluid Cloud punch-hole calibration, and `ro.product.cpuinfo` / `ro.product.oplus.cpuinfo` so About Phone correctly displays `SM8750` via [`app/MuneotOSAboutOverlay/`](./app/MuneotOSAboutOverlay/).
 
-### 3. 散热风扇、温控与调度
-- **主动散热风扇控制**：包含 [`native/warsaw_fan_misc_bridge.c`](./native/warsaw_fan_misc_bridge.c)、[`native/dsu_fand.c`](./native/dsu_fand.c)、[`app/DsuFanControl/`](./app/DsuFanControl/) 与 [`configs/coolapk_fixes/fan/`](./configs/coolapk_fixes/fan/)。
-- **内置去温控与骁龙 8 Elite 调度守护**：[`configs/coolapk_fixes/sched/muneot_sched_tune`](./configs/coolapk_fixes/sched/muneot_sched_tune) 及 `8elite/` 参数集（修复写入节点缺少换行的问题、亮屏循环维持 `cpu6/core_ctl` 参数 `88 88` / `62 62` / `16`、添加 `oneshot` 防止重复拉起）。可不安装 Scene 直接使用，也可自行安装 Scene 配合 `LOVE_HP` 调度使用。
-- **充电高温误报锁死应用根治（`horae`）**：在 [`scripts/build_release_rom.sh`](./scripts/build_release_rom.sh) 中关闭 `horae`（写入 `persist.sys.horae.enable=0`、禁用 `horae.rc` 并在开机完成后执行 `stop horae`），同时将 `sys_thermal_config.xml` 中无效温区 `thermal_zone84`（`-273000`）重映射至 `thermal_zone59`（电池温区），彻底消除充电时误触发高温保护（`thermalLevel 18`）导致全部应用不可用的问题。
+### 2. Biometrics, Camera & Payments
+- **Ultrasonic in-display fingerprint & 2D face unlock:** Bytecode patch/verification scripts ([`scripts/patch_services_fp.py`](./scripts/patch_services_fp.py), [`scripts/patch_oplus_services_fp.py`](./scripts/patch_oplus_services_fp.py), [`scripts/verify_services_fp.py`](./scripts/verify_services_fp.py)) and [`configs/coolapk_fixes/facehal/`](./configs/coolapk_fixes/facehal/).
+- **Rootless WeChat Soter fingerprint payment:** Framework-side per-app identity patch toolchain in [`tools/WeChat_Fingerprint_DevKit_Sanitized/`](./tools/WeChat_Fingerprint_DevKit_Sanitized/) and optional Zygisk source [`native/wechat_soter_zygisk.cpp`](./native/wechat_soter_zygisk.cpp).
+- **MiuiCamera port:** 7-lens auxiliary camera integration with `PROP_VALUE_MAX` truncation fix.
 
-### 4. 通信与快充
-- **网络与 5G**：适配中国移动 5G NR_SA、治理 5G Wi-Fi 日志刷屏、提供 [`native/oplus_netd_stub.c`](./native/oplus_netd_stub.c) 并修复 `dpmserviceapp` 异常耗电。
-- **100W 快充过渡与电量桥接**：[`native/xmchgshim.c`](./native/xmchgshim.c) 适配原生 100W SuperVOOC 充电状态过渡与电量显示。
+### 3. Cooling Fan, Thermal & Scheduler
+- **Active fan AIDL bridge:** [`native/warsaw_fan_misc_bridge.c`](./native/warsaw_fan_misc_bridge.c), [`native/dsu_fand.c`](./native/dsu_fand.c), [`app/DsuFanControl/`](./app/DsuFanControl/), and [`configs/coolapk_fixes/fan/`](./configs/coolapk_fixes/fan/).
+- **Built-in scheduler daemon (`muneot_sched_tune`):** [`configs/coolapk_fixes/sched/muneot_sched_tune`](./configs/coolapk_fixes/sched/muneot_sched_tune) with Snapdragon 8 Elite `8elite/` profiles.
+- **False thermal lockout fix (`horae`):** Disables `horae` and remaps invalid `thermal_zone84` (`-273000`) to `thermal_zone59` in [`scripts/build_release_rom.sh`](./scripts/build_release_rom.sh) to prevent bogus `thermalLevel 18` lockouts during charging.
 
-### 5. 恢复模式与刷机体系
-- **Skyward v5 双槽恢复模式补丁**：提供 [`configs/skyward/skyward_warsaw_os4_coloros17.patch`](./configs/skyward/skyward_warsaw_os4_coloros17.patch) 与适配路线文档 [`docs/Skyward_warsaw_OS4_适配评估与路线.md`](./docs/Skyward_warsaw_OS4_适配评估与路线.md)。
-- **跨安全补丁刷机 `-38` 报错根治**：在 [`release_scripts/META-INF/com/google/android/update-binary.first`](./release_scripts/META-INF/com/google/android/update-binary.first) 中清理 `/metadata/vold/metadata_encryption` 与 `/metadata/vold/checkpoint`（同时保留 `/metadata/skyward`），解决从更高安全补丁系统跨刷后无法双清、解密失败的问题。
-- **刷机与回滚脚本**：包含 [`scripts/build_recovery_zips.sh`](./scripts/build_recovery_zips.sh)、[`scripts/package_hybrid_zip.sh`](./scripts/package_hybrid_zip.sh)、[`release_scripts/Windows-Flash.bat`](./release_scripts/Windows-Flash.bat)（线刷默认保持干净无 Root）、[`release_scripts/9-一键回滚原厂HyperOS.bat`](./release_scripts/9-一键回滚原厂HyperOS.bat) 及 [`release_scripts/tools/sparse2raw.c`](./release_scripts/tools/sparse2raw.c)。
+### 4. Connectivity, Media & Charging
+- **5G SA / VoLTE & Wi-Fi:** CMCC 5G `NR_SA` carrier config fix, `dpmserviceapp` power-drain fix, and [`native/oplus_netd_stub.c`](./native/oplus_netd_stub.c) to stop 5G Wi-Fi log spam.
+- **100W SuperVOOC transition:** [`native/xmchgshim.c`](./native/xmchgshim.c) triggers immediate battery uevent re-query on `PD -> PD_PPS` negotiation.
+- **Audio & screen recording:** Internal-audio screen-recording soft-reboot fix, volume curve tuning, and Bluetooth A2DP/LHDC properties.
 
-### 6. 原创配套组件
-- **NXP 硬件级 NFC 静态 UID 门禁卡模拟器 v1.4**（[`configs/coolapk_fixes/nfc_emu/`](./configs/coolapk_fixes/nfc_emu/)）
-  - 通过绑定挂载（`mount --bind`）覆盖只读 `/odm/etc/libnfc-nxp.conf` 中的 `NXP_CORE_CONF` 字段，支持 4 字节 / 7 字节普通 UID 门禁卡热切换免重启，兼容 KernelSU、Magisk 与 APatch。
-  - 实时监听 `logcat -T 1 -s NxpNciR:I` 并解析 `6105`（`RF_INTF_ACTIVATED_NTF`）数据帧，实现一键贴卡自动识别 UID（含旧帧去重，避免误读）。
-  - 内置 100% 离线 **Apple HIG** 规范网页界面（自动适配浅色/深色主题、钱包风格卡面、贴卡扫描倒计时动效），并自带独立桌面应用 **`com.muneot.nfcemu`（「门禁卡」）**，无需每次打开 Root 管理器即可使用。
-- **日志抓取工具**：[`app/MuneotLog/`](./app/MuneotLog/)，用于设备端一键采集系统与故障日志。
-- **电脑端工具箱**：[`tools/Muneot_ADB_Toolbox.bat`](./tools/Muneot_ADB_Toolbox.bat)、[`tools/K90U_Monitor.ps1`](./tools/K90U_Monitor.ps1) 与 [`app/K90UMonitor/`](./app/K90UMonitor/)。
+### 5. Recovery, Flashing & Companion Tools
+- **Skyward Recovery v5 (dual-slot):** Patch [`configs/skyward/skyward_warsaw_os4_coloros17.patch`](./configs/skyward/skyward_warsaw_os4_coloros17.patch) and roadmap [`docs/Skyward_warsaw_OS4_适配评估与路线.md`](./docs/Skyward_warsaw_OS4_适配评估与路线.md).
+- **Cross-patch `-38` fix:** [`release_scripts/META-INF/com/google/android/update-binary.first`](./release_scripts/META-INF/com/google/android/update-binary.first) clears stale `/metadata/vold/{metadata_encryption,checkpoint}` while preserving `/metadata/skyward`.
+- **Flash & rollback scripts:** [`release_scripts/Windows-Flash.bat`](./release_scripts/Windows-Flash.bat), [`release_scripts/9-一键回滚原厂HyperOS.bat`](./release_scripts/9-一键回滚原厂HyperOS.bat), and [`release_scripts/tools/sparse2raw.c`](./release_scripts/tools/sparse2raw.c).
+- **Companion tools:** Hardware NXP NFC static UID emulator v1.4 ([`configs/coolapk_fixes/nfc_emu/`](./configs/coolapk_fixes/nfc_emu/)), device logger ([`app/MuneotLog/`](./app/MuneotLog/)), PC toolbox ([`tools/Muneot_ADB_Toolbox.bat`](./tools/Muneot_ADB_Toolbox.bat)), and monitor ([`tools/K90U_Monitor.ps1`](./tools/K90U_Monitor.ps1), [`app/K90UMonitor/`](./app/K90UMonitor/)). Built-in browser switched to `ViaBrowser` (`mark.via`).
 
 ---
 
-## 仓库目录结构
+## Repository Structure
 
-```text
-warsaw-coloros-port/
-├── app/                         # 自研配套应用与资源覆盖包（日志抓取、监控、风扇控制、关于本机与息屏覆盖）
-├── configs/
-│   ├── coolapk_fixes/
-│   │   ├── nfc_emu/             # 原创 NXP NFC 静态 UID 门禁卡模拟器 v1.4（模块脚本、网页界面与独立应用源码）
-│   │   ├── sched/               # muneot_sched_tune 守护与骁龙 8 Elite (8elite) 调度配置
-│   │   ├── audio/ fan/ facehal/ # 音频、散热风扇与人脸解锁配置文件
-│   ├── displayconfig/ panel/    # 屏幕亮度曲线与面板参数配置
-│   ├── skyward/                 # Skyward v5 双槽恢复模式补丁
-│   └── vbmeta/                  # vbmeta 策略配置
-├── docs/                        # 构建笔记、修复清单、Skyward 适配路线与增量更新技术文档
-├── native/                      # C / C++ 原生桥接源码（触控、风扇、充电、网络桩与 Zygisk）
-├── release_scripts/             # 线刷脚本、卡刷更新脚本（update-binary.{first,update}）、回滚脚本与 sparse2raw
-├── scripts/                     # 系统构建、卡刷包打包及字节码修补/校验脚本（Python / Shell）
-└── tools/                       # 电脑端 ADB 工具箱、监控脚本与微信指纹脱敏开发套件
-```
+| Directory | Purpose |
+| :--- | :--- |
+| [`app/`](./app/) | Companion Android apps and resource overlays (`MuneotLog`, `K90UMonitor`, `DsuFanControl`, `MuneotOSAboutOverlay`, `MuneotOSAodOverlay`) |
+| [`configs/`](./configs/) | Subsystem configs and fixes (`coolapk_fixes/`, `displayconfig/`, `panel/`, `skyward/`, `vbmeta/`) |
+| [`docs/`](./docs/) | Build notes, status logs, Skyward porting roadmap, and release documentation |
+| [`native/`](./native/) | C / C++ native bridges and stubs (touch, fan, charger, `oplus_netd_stub`, Zygisk Soter) |
+| [`release_scripts/`](./release_scripts/) | PC flash script (`Windows-Flash.bat`), recovery updaters (`update-binary.{first,update}`), rollback script, and `sparse2raw` |
+| [`scripts/`](./scripts/) | ROM build, recovery zip packaging, super image packing, and smali/DEX patch & verification scripts |
+| [`tools/`](./tools/) | Host ADB toolbox, monitoring PowerShell script, and sanitized WeChat fingerprint devkit |
 
 ---
 
-## 快速构建说明
+## Quick Build Notes
 
-### 1. 构建 NFC 门禁卡模拟器独立桌面应用（WSL）
+Development environment: Windows PowerShell 5.1 + WSL (`mkfs.erofs`, `zstd`, `secilc`, `python3`).
 
-无需 Gradle 或 Android Studio，仅需 `javac`、`dx`、`aapt`、`zipalign`、`apksigner`、`keytool` 以及 `android-23/android.jar`：
+### 1. Build the NFC Emulator Standalone App (WSL)
 
 ```bash
 cd configs/coolapk_fixes/nfc_emu/app
@@ -107,41 +113,52 @@ chmod +x build_apk.sh
 ./build_apk.sh
 ```
 
-> 若本地不存在签名私钥 `muneot_nfc_release.jks`，脚本会自动生成新密钥，并将 `../webroot/index.html` 自动同步至 `assets/index.html`。
+> Uses `javac`, `dx`, `aapt`, `zipalign`, `apksigner`, `keytool`, and `android-23/android.jar` (no Gradle required). Auto-generates a local keystore if `muneot_nfc_release.jks` is absent.
 
-### 2. 应用 `oplus-services.jar` 息屏亮度旁路补丁
+### 2. Apply the `oplus-services.jar` AOD Brightness Bypass Patch
 
 ```bash
 python3 scripts/patch_oplus_services_aod_bypass.py
 ```
 
-### 3. 构建发布系统包与卡刷包
+### 3. Build Release ROM & Recovery Packages
 
-请参考 [`scripts/build_release_rom.sh`](./scripts/build_release_rom.sh)、[`scripts/build_recovery_zips.sh`](./scripts/build_recovery_zips.sh) 与 [`docs/BUILD_NOTES.md`](./docs/BUILD_NOTES.md)。刷机前请务必提前备份原厂关键分区（尤其是基带与 `persist`），**切勿回锁 Bootloader**。
-
----
-
-## 注意事项与免责声明
-
-1. 刷机存在变砖与数据丢失风险，本项目仅供学习研究与移植交流，操作前请务必完整备份重要资料与基带分区。
-2. Skyward 恢复模式补丁及刷机脚本仅适用于红米 K90 Ultra（`warsaw`）与对应底包，请勿套用至其他机型。
-3. NFC 门禁卡模拟器仅适用于**未加密的普通 4 字节 / 7 字节 UID 门禁卡**（加密扇区、交通卡、金融卡等请使用原厂系统钱包）。
-4. 本仓库不包含任何第三方专有固件、闭源 APK / JAR / SO 二进制文件及签名私钥。
+See [`scripts/build_release_rom.sh`](./scripts/build_release_rom.sh), [`scripts/build_recovery_zips.sh`](./scripts/build_recovery_zips.sh), and [`docs/BUILD_NOTES.md`](./docs/BUILD_NOTES.md).
 
 ---
 
-## 致谢与上游参考
+## Feedback & Bug Reports
 
-- **技术支持（酷安）**：`@SakiA梦`、`@gxyyy`
-- **LineageOS 24.0 / Android 17 `warsaw` 设备树**（作者：[lrqtech](https://github.com/lrqtech)）：
+Please report bugs and suggestions via [GitHub Issues](https://github.com/12484649/warsaw-coloros-port/issues) (see [`CONTRIBUTING.md`](./CONTRIBUTING.md) and the [bug report template](./.github/ISSUE_TEMPLATE/bug_report.md)).
+
+When opening a bug report, please include:
+1. **Base firmware version** (e.g. HyperOS 4 `OS4.0.8.0.XHPCNXM`)
+2. **Flashing method** (PC flash `Y`/`N`, or Recovery `FIRST`/`UPDATE`)
+3. **Reproduction steps** (expected vs. actual behavior)
+4. **Relevant logs** (`logcat` / `dmesg` / `MuneotLog`, with personal info redacted)
+
+---
+
+## Disclaimers
+
+1. Flashing custom ROMs carries a risk of data loss or bricking. Back up your data and critical partitions (`modemst1/2`, `fsg`, `fsc`, `persist`) before proceeding, and **never relock the Bootloader**.
+2. Skyward Recovery patches and flashing scripts are strictly for Redmi K90 Ultra (`warsaw`) with matching firmware.
+3. The NFC UID emulator only supports **unencrypted 4-byte / 7-byte static UID access cards** (not encrypted sectors, transit cards, or bank cards).
+
+---
+
+## Credits & Upstream References
+
+- **Technical support (Coolapk):** `@SakiA梦`, `@gxyyy`
+- **LineageOS 24.0 / Android 17 `warsaw` trees** by [lrqtech](https://github.com/lrqtech):
   - [android_device_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_device_xiaomi_warsaw_lineage24)
   - [android_vendor_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_vendor_xiaomi_warsaw_lineage24)
   - [android_kernel_xiaomi_warsaw_lineage24](https://github.com/lrqtech/android_kernel_xiaomi_warsaw_lineage24)
-- **小米官方开源内核**：[MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource)（分支 `warsaw-w-oss`）
-- **捐赠机底包参考**：一加 Ace 6（`PLQ110`）ColorOS `17.0.1.200(CN01)`
+- **Xiaomi official kernel source:** [MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) (`warsaw-w-oss`)
+- **Donor reference:** OnePlus Ace 6 (`PLQ110`) ColorOS `17.0.1.200(CN01)`
 
 ---
 
-## 开源协议
+## License
 
-本仓库中的原创代码、脚本、补丁与文档均基于 [MIT 协议](./LICENSE) 开源。
+Original code, scripts, patches, and documentation in this repository are licensed under the [MIT License](./LICENSE).
