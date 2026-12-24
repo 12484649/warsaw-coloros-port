@@ -23,6 +23,7 @@ configs/coolapk_fixes/ltw/*.jar
 configs/coolapk_fixes/soter/*.jar
 configs/coolapk_fixes/facehal/ColorOS/
 configs/ksu_modules/
+configs/coolapk_fixes/*.zip
 docs/*.zip
 *.img
 *.img.zst
